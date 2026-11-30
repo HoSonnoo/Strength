@@ -1,0 +1,153 @@
+/* Strength Tracker data model: local-only; no external dependencies. */
+const StrengthModel=(function modelFactory(){
+'use strict';
+const categories=['Gambe','Schiena','Petto','Spalle','Bicipiti','Tricipiti','Addome','Polpacci','Altro','Da classificare'];
+const normalize=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/[\s_-]+/g,' ');
+const clone=x=>JSON.parse(JSON.stringify(x));
+const localDate=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+let seq=0;const uid=()=>Date.now().toString(36)+'-'+(++seq).toString(36)+'-'+Math.random().toString(36).slice(2,8);
+const cat=(name,group,reps=8,rir=[3,2,2],rest=120,step=2.5,note='')=>({name,group,reps,rir,rest,step,note});
+const library=[
+cat('Squat tradizionale','Gambe',3,[3,3,2,2],240,2.5,'Concentrica esplosiva · 3–4 avvicinamenti'),
+cat('Anderson Squat','Gambe',3,[4,4,3,3],180,2.5,'Pin al parallelo circa · pausa 2 s · massima intenzione esplosiva'),
+cat('Super Leg Press','Gambe',6,[3,2,2],180,10),
+cat('RDL multipower con carrelli','Gambe',8,[3,2,2],150,2.5,'Eccentrica controllata'),
+cat('Leg Curl','Gambe',8,[2,2,1],120,5),cat('Leg Extension','Gambe',10,[3,2,2],120,5),cat('Hip Thrust','Gambe',8,[3,2,2],150,5),cat('Squat al multipower','Gambe',6,[3,2,2],180),cat('Pause Squat','Gambe',4,[3,2,2],180),cat('Hack Squat','Gambe',8,[3,2,2],180),cat('Leg Press 45°','Gambe',8,[3,2,2],180,10),cat('RDL bilanciere','Gambe',8,[3,2,2],150),cat('RDL B-stance','Gambe',8,[3,2,2],120),cat('Affondi bulgari','Gambe'),cat('Abductor machine','Gambe',12,[3,2,2],90,5),cat('Adductor machine','Gambe',12,[3,2,2],90,5),cat('Slanci al cavo','Gambe',12,[3,2,2],90),cat('Calf raise','Polpacci',12,[3,2,2],90,5),
+cat('Lat machine presa larga','Schiena',8,[3,2,2],150),cat('Pulley singolo','Schiena',8,[3,2,2],120),cat('Pullover al cavo con corda','Schiena',10,[2,2,1],90),cat('Rematore bilanciere','Schiena',8,[3,2,2],150),cat('Chest supported row','Schiena',8,[3,2,2],120),cat('Lat machine presa stretta','Schiena',8,[3,2,2],150),cat('Trazioni','Schiena',6,[3,2,2],150),cat('Stacco da terra','Schiena',5,[3,2,2],180),
+cat('Curl bilanciere EZ','Bicipiti',8,[3,2,1],120),cat('Curl manubri panca 45°','Bicipiti',8,[2,2,1],90),cat('Hammer curl','Bicipiti',10,[3,2,2],90),cat('Curl al cavo','Bicipiti',10,[3,2,2],90),
+cat('Panca piana','Petto',6,[3,2,2],180),cat('Distensioni su panca inclinata','Petto',8,[3,2,2],150),cat('Croci ai cavi','Petto',12,[2,2,1],90),cat('Chest press','Petto',8,[3,2,2],150),cat('Pec deck','Petto',12,[3,2,2],90),cat('Push-up','Petto',10,[3,2,2],90),
+cat('Shoulder press manubri','Spalle',6,[3,2,2],180),cat('Alzate laterali','Spalle',12,[2,2,1],90),cat('Reverse pec deck','Spalle',12,[2,2,1],90),cat('Alzate laterali al cavo','Spalle',12,[3,2,2],90),cat('Alzate frontali','Spalle',12,[3,2,2],90),cat('Military press','Spalle',6,[3,2,2],150),cat('Face pull','Spalle',12,[3,2,2],90),
+cat('Estensioni tricipiti al cavo','Tricipiti',10,[3,2,1],90),cat('Pushdown','Tricipiti',10,[3,2,2],90),cat('French press','Tricipiti',10,[3,2,2],90),
+cat('Crunch al cavo','Addome',12,[3,2,2],90),cat('Reverse crunch','Addome',12,[3,2,2],90,1),cat('Crunch','Addome',12,[3,2,2],90,1),cat('Leg raise','Addome',12,[3,2,2],90,1)
+];
+const legacy={
+legs:['Squat tradizionale','Anderson Squat','Super Leg Press','RDL multipower con carrelli','Leg Curl'],
+back:['Lat machine presa larga','Pulley singolo','Pullover al cavo con corda','Curl bilanciere EZ','Curl manubri panca 45°'],
+chest:['Panca piana','Distensioni su panca inclinata','Croci ai cavi'],
+shoulders:['Shoulder press manubri','Alzate laterali','Reverse pec deck','Estensioni tricipiti al cavo'],
+core:['Crunch al cavo','Reverse crunch']
+};
+const rules=[
+[/calf|polpacc/,'Polpacci'],[/reverse pec|rear delt|face pull|alzate lateral|alzate frontal|shoulder|military|overhead press|deltoid/,'Spalle'],
+[/leg curl|leg extension|leg press|legpress|squat|rdl|romanian|rumeno|hip thrust|hipthrust|femorali|glute|affond|lunge|abductor|adductor|step up|leg ext|good morning|stacch.*tes/,'Gambe'],
+[/lat machine|lat pull|pulley|pullover|pull over|remator|row|trazion|pull up|stacco da terra|deadlift|dorsal/,'Schiena'],
+[/tricip|pushdown|push down|french press|skull crush/,'Tricipiti'],[/bicip|hammer curl|curl/,'Bicipiti'],
+[/panca|bench press|chest press|croci|pec deck|push up|petto/,'Petto'],[/crunch|addom|leg raise|sit up|ab wheel|plank/,'Addome']
+];
+function classify(name,custom=[]){
+ let n=normalize(name);let found=custom.find(x=>normalize(x.name)===n)||library.find(x=>normalize(x.name)===n);
+ if(found)return found.group;
+ for(let [r,g] of rules)if(r.test(n))return g;
+ return 'Da classificare';
+}
+function lookup(name,custom=[]){
+ let n=normalize(name);let found=custom.find(x=>normalize(x.name)===n)||library.find(x=>normalize(x.name)===n);
+ if(found){let base=library.find(x=>normalize(x.name)===n)||cat(found.name,found.group);return {...base,...found};}
+ return cat(String(name).trim(),classify(name,custom));
+}
+function emptySet(e={},i=0,kind='work'){
+ return {id:uid(),kind,kg:'',reps:'',rir:'',rest:e.rest??120,actual:null,status:'pending',targetReps:e.reps??8,targetRir:e.rir?.[i]??e.rir?.at(-1)??2};
+}
+function newExercise(name,custom=[],group){
+ let e=lookup(name,custom);return {id:uid(),name:e.name,group:group||e.group,note:e.note||'',step:e.step??2.5,sets:e.rir.map((_,i)=>emptySet(e,i))};
+}
+function newSession(){return {id:uid(),date:localDate(),startedAt:Date.now(),finishedAt:null,title:'',note:'',timer:null,exercises:[]};}
+const isNum=(v)=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
+const isDone=x=>x?.status==='done'&&isNum(x.kg)&&Number.isInteger(x.reps)&&x.reps>0&&isNum(x.rir);
+const workSets=e=>e.sets.filter(x=>x.kind!=='warmup'&&isDone(x));
+const doneCount=s=>s.exercises.reduce((n,e)=>n+e.sets.filter(isDone).length,0);
+const totalCount=s=>s.exercises.reduce((n,e)=>n+e.sets.length,0);
+const workingCount=s=>s.exercises.reduce((n,e)=>n+workSets(e).length,0);
+const volume=e=>workSets(e).reduce((n,x)=>n+x.kg*x.reps,0);
+function groupsFor(s){
+ let counts=new Map();
+ for(let e of s.exercises){let n=workSets(e).length;if(n)counts.set(e.group,(counts.get(e.group)||0)+n);}
+ return Array.from(counts,([group,sets])=>({group,sets})).sort((a,b)=>b.sets-a.sets||categories.indexOf(a.group)-categories.indexOf(b.group));
+}
+function titleFor(s){return s.title.trim()||groupsFor(s).map(x=>x.group).join(' · ')||'Allenamento libero';}
+function validTimer(t,s){
+ return t==null||t&&isNum(t.start)&&isNum(t.end)&&t.end>=t.start&&(!t.setId||s.exercises.some(e=>e.sets.some(x=>x.id===t.setId)));
+}
+function validSet(x){
+ return x&&typeof x.id==='string'&&['work','warmup'].includes(x.kind)&&['pending','done','skip'].includes(x.status)&&['kg','reps','rir','rest','targetReps','targetRir'].every(k=>x[k]===''||isNum(x[k]))&&(x.actual==null||isNum(x.actual))&&(x.status!=='done'||isDone(x));
+}
+function validSession(s){
+ return s&&typeof s.id==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s.date)&&typeof s.title==='string'&&typeof s.note==='string'&&Array.isArray(s.exercises)&&s.exercises.every(e=>e&&typeof e.id==='string'&&typeof e.name==='string'&&!!e.name.trim()&&categories.includes(e.group)&&typeof e.note==='string'&&isNum(e.step)&&Array.isArray(e.sets)&&e.sets.every(validSet))&&validTimer(s.timer,s);
+}
+function freshDb(){return {version:3,activeId:null,drafts:[],history:[],custom:[]};}
+function validDb(d){return d&&d.version===3&&Array.isArray(d.history)&&Array.isArray(d.drafts)&&d.history.every(validSession)&&d.drafts.every(validSession)&&Array.isArray(d.custom)&&d.custom.every(e=>e&&typeof e.name==='string'&&categories.includes(e.group))&&(d.activeId===null||d.drafts.some(x=>x.id===d.activeId));}
+function migrateSession(old,archived=false){
+ if(validSession(old))return clone(old);
+ let names=legacy[old?.group??'legs'];if(!names||!Array.isArray(old?.sets)||old.sets.length!==names.length||typeof old.id!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(old.date))throw Error('Formato sessione precedente non valido');
+ let s={id:old.id,date:old.date,startedAt:null,finishedAt:null,title:'',note:'',timer:null,exercises:names.map((name,i)=>{
+  let e=newExercise(name);let def=lookup(name);
+  if(!Array.isArray(old.sets[i]))throw Error('Serie precedenti non valide');
+  e.sets=old.sets[i].map((x,j)=>{if(!x||!['pending','done','skip'].includes(x.status))throw Error('Stato precedente non valido');let out={...emptySet(def,j),kg:x.kg,reps:x.reps,rir:x.rir,rest:x.rest,actual:x.actual??null,status:x.status};if(out.status==='done'&&!isDone(out)){if(out.reps===0)out.status='skip';else throw Error('Serie precedente incompleta');}if(!validSet(out))throw Error('Dati precedenti non validi');return out;});return e;
+ })};
+ if(!archived&&old.timer&&isNum(old.timer.start)&&isNum(old.timer.end)){
+ let row=old.timer.row;let setId=row?s.exercises[row[0]]?.sets[row[1]]?.id:null;
+ s.timer={start:old.timer.start,end:old.timer.end,setId:setId??null,label:typeof old.timer.label==='string'?old.timer.label:'Recupero in corso'};
+ }
+ if(!validSession(s))throw Error('Sessione precedente non valida');return s;
+}
+function hasData(s){return s.exercises.some(e=>e.sets.some(x=>x.status!=='pending'||x.kg!==''||x.reps!==''||x.rir!==''))||!!s.title||!!s.note;}
+function migrate(old){
+ if(validDb(old))return clone(old);
+ if(!old||!Array.isArray(old.history))throw Error('Backup non riconosciuto');
+ let d=freshDb();d.history=old.history.map(h=>migrateSession(h,true));let byId=new Map();
+ for(let draft of Object.values(old.drafts||{})){let s=migrateSession(draft);if(hasData(s)||s.timer)byId.set(s.id,s);}
+ if(old.current){let s=migrateSession(old.current);if(hasData(s)||s.timer){byId.set(s.id,s);d.activeId=s.id;}}
+ d.drafts=[...byId.values()].filter(s=>!d.history.some(h=>h.id===s.id&&JSON.stringify(h.exercises.map(e=>e.sets.map(({id,...x})=>x)))===JSON.stringify(s.exercises.map(e=>e.sets.map(({id,...x})=>x)))&&!s.timer));
+ if(!d.drafts.some(s=>s.id===d.activeId))d.activeId=d.drafts.at(-1)?.id??null;
+ return d;
+}
+function finalize(s){
+ if(!doneCount(s))throw Error('Completa almeno una serie prima di salvare.');
+ let h=clone(s);h.timer=null;h.finishedAt=Date.now();
+ h.exercises=h.exercises.filter(e=>e.sets.some(isDone));h.exercises.forEach(e=>e.sets.forEach(x=>{if(x.status==='pending')x.status='skip';}));
+ return h;
+}
+function repeat(s){
+ let out=newSession();out.title=s.title;out.exercises=s.exercises.map(e=>({...clone(e),id:uid(),sets:e.sets.map(x=>({...emptySet({reps:x.targetReps,rir:[x.targetRir],rest:x.rest},0,x.kind),targetReps:isDone(x)?x.reps:x.targetReps,targetRir:x.targetRir}))}));return out;
+}
+function latest(history,name,excludeId){
+ let n=normalize(name);return history.filter(s=>s.id!==excludeId).slice().sort((a,b)=>b.date.localeCompare(a.date)||(b.finishedAt||0)-(a.finishedAt||0)).map(s=>({session:s,exercises:s.exercises.filter(e=>normalize(e.name)===n)})).filter(x=>x.exercises.some(e=>workSets(e).length));
+}
+function suggestion(s,e,x,history){
+ if(x.kind==='warmup')return null;
+ let i=e.sets.filter(a=>a.kind==='work').indexOf(x),prev=e.sets.slice(0,e.sets.indexOf(x)).filter(a=>a.kind==='work'&&isDone(a)).at(-1);
+ let hist=latest(history,e.name,s.id)[0];let last=hist?.exercises.flatMap(workSets);let source=prev||last?.[i]||last?.at(-1);
+ if(!source)return null;
+ let targetReps=x.targetReps||8,targetRir=isNum(x.targetRir)?x.targetRir:2;
+ let down=source.reps<targetReps||source.rir<targetRir;
+ let kg=Math.max(0,Math.round((source.kg-(down?e.step||2.5:0))*100)/100);
+ return {kg,source,origin:prev?'Serie precedente':'Ultima seduta',targetReps,targetRir};
+}
+function progress(history,group='all',days=0,now=new Date()){
+ let cutoff=new Date(now.getFullYear(),now.getMonth(),now.getDate()-(days?days-1:0));let min=days?localDate(cutoff):'0000-00-00';
+ let sessions=history.filter(s=>s.date>=min&&s.date<=localDate(now)).sort((a,b)=>a.date.localeCompare(b.date)||(a.finishedAt||0)-(b.finishedAt||0));
+ let groups=new Map(),exercises=new Map(),weekly=new Map(),sessionCount=0,totalSets=0,totalVolume=0;
+ for(let s of sessions){let used=false;
+ for(let e of s.exercises){
+ let sets=workSets(e);if(!sets.length||group!=='all'&&e.group!==group)continue;
+ used=true;let v=volume(e);totalSets+=sets.length;totalVolume+=v;groups.set(e.group,(groups.get(e.group)||0)+sets.length);
+ let key=normalize(e.name),entry=exercises.get(key)||{key,name:e.name,group:e.group,sets:0,volume:0,pr:null,points:[],sessions:[]};
+ entry.sets+=sets.length;entry.volume+=v;
+ for(let x of sets)if(x.kg>0&&(!entry.pr||x.kg>entry.pr.kg||x.kg===entry.pr.kg&&x.reps>entry.pr.reps))entry.pr={kg:x.kg,reps:x.reps,rir:x.rir,date:s.date};
+ let best=sets.reduce((a,b)=>b.kg>a.kg||b.kg===a.kg&&b.reps>a.reps?b:a);
+ let point=entry.points.find(p=>p.id===s.id);
+ if(point){if(best.kg>point.kg||best.kg===point.kg&&best.reps>point.reps){point.kg=best.kg;point.reps=best.reps;point.rir=best.rir;}point.volume+=v;point.sets+=sets.length;}
+ else entry.points.push({id:s.id,date:s.date,kg:best.kg,reps:best.reps,rir:best.rir,volume:v,sets:sets.length});
+ entry.sessions.push({id:s.id,date:s.date,sets:clone(sets)});exercises.set(key,entry);
+ }
+ if(used){sessionCount++;let d=new Date(s.date+'T12:00:00');d.setDate(d.getDate()-((d.getDay()+6)%7));let week=localDate(d);weekly.set(week,(weekly.get(week)||0)+1);}
+ }
+ return {sessionCount,totalSets,totalVolume,groups:[...groups].map(([group,sets])=>({group,sets})).sort((a,b)=>b.sets-a.sets),exercises:[...exercises.values()].sort((a,b)=>a.name.localeCompare(b.name,'it')),weekly:[...weekly].map(([date,count])=>({date,count}))};
+}
+function report(s){
+ let rows=['Salva questo allenamento nel mio storico con i seguenti dati effettivi:',titleFor(s)+' — '+s.date,'Gruppi: '+(groupsFor(s).map(x=>x.group).join(', ')||'non classificati'),'Serie allenanti: '+workingCount(s)+' · Serie effettive incl. riscaldamento: '+doneCount(s)];
+ for(let e of s.exercises){if(!e.sets.some(isDone))continue;rows.push('\n'+e.name+' ('+e.group+')');e.sets.forEach((x,i)=>rows.push('S'+(i+1)+(x.kind==='warmup'?' [Avvicinamento]':'')+': '+(isDone(x)?`${x.kg} kg × ${x.reps} | RIR ${x.rir} | Recupero indicato ${x.rest}s${x.actual!=null?' | Recupero misurato '+x.actual+'s':''}`:x.status==='skip'?'Non eseguita':'Non confermata')));if(e.note)rows.push('Note: '+e.note);}
+ if(s.note)rows.push('\nNote sessione: '+s.note);return rows.join('\n');
+}
+return {categories,library,normalize,clone,localDate,uid,classify,lookup,emptySet,newExercise,newSession,doneCount,totalCount,workingCount,workSets,isDone,groupsFor,titleFor,validSession,validDb,freshDb,migrate,migrateSession,finalize,repeat,suggestion,progress,report,hasData,latest};
+})();

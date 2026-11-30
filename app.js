@@ -1,0 +1,302 @@
+/* Strength Tracker mobile UI, no frameworks or external services. */
+(function app(){
+'use strict';
+const M=StrengthModel,$=id=>document.getElementById(id);
+const KEY='strength-tracker-free-v3',OLD='strength-tracker-pwa-1';
+let db=M.freshDb(),blocked=false,persist=true;
+try{
+ let raw=localStorage.getItem(KEY);
+ if(raw){let v=JSON.parse(raw);if(!M.validDb(v))throw Error('invalid');db=v;}
+ else{let old=localStorage.getItem(OLD);if(old)db=M.migrate(JSON.parse(old));}
+}catch(e){persist=false;blocked=true;}
+const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>new Intl.NumberFormat('it-IT',{maximumFractionDigits:2}).format(n);
+const date=d=>d?.split('-').reverse().join('/')||'';
+const count=s=>M.doneCount(s),total=s=>M.totalCount(s);
+const active=()=>db.drafts.find(s=>s.id===db.activeId)||null;
+let tab='home',filterHistory='all',filterProgress='all',period=0,progressExercise='',metric='load',selectedHistory=null,collapsed=new Set(),pickerTab='recent',sound=null,notified=null;
+function save(){
+ try{if(blocked)throw Error();localStorage.setItem(KEY,JSON.stringify(db));persist=true;}catch(e){persist=false;}
+ $('storageWarning').hidden=persist;
+ $('storageWarning').textContent=blocked?'Archivio precedente non leggibile. Nessun dato esistente è stato sovrascritto. Esporta i nuovi dati.':'Salvataggio locale non disponibile. Esporta un backup prima di chiudere.';
+ $('workoutWarning').hidden=persist;$('workoutWarning').textContent=$('storageWarning').textContent;
+ return persist;
+}
+function notice(text){let ids=['toast','workoutNotice','pickerNotice','setNotice','detailNotice'];for(let id of ids)$(id).hidden=true;let id=$('setDialog').open?'setNotice':$('pickerDialog').open?'pickerNotice':$('detailDialog').open?'detailNotice':$('workoutDialog').open?'workoutNotice':'toast';$(id).textContent=text;$(id).hidden=false;clearTimeout(notice.t);notice.t=setTimeout(()=>$(id).hidden=true,2800);}
+const icon=(name)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${
+({home:'<path d="m3 10 9-7 9 7M5 9v12h14V9M10 21v-7h4v7"/>',workout:'<path d="M6 6v12M18 6v12M3 9v6M21 9v6M6 12h12"/>',history:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18M8 14h2M14 14h2M8 18h2"/>',progress:'<path d="M4 20V4m0 16h16M8 15l4-5 4 2 4-6"/>',plus:'<path d="M12 5v14M5 12h14"/>',arrow:'<path d="m9 18 6-6-6-6"/>',back:'<path d="m15 18-6-6 6-6"/>',check:'<path d="m5 12 4 4L19 6"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',save:'<path d="M4 4h13l3 3v13H4zM8 4v6h8V4M8 20v-6h8v6"/>',settings:'<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="17" r="2" fill="currentColor"/>'})[name]||''}</svg>`;
+const action=(a,label,cls='secondary',more='')=>`<button class="${cls}" data-action="${a}" ${more}>${label}</button>`;
+const tags=s=>{let gs=M.groupsFor(s);return gs.length?`<div class="chips">${gs.map(g=>`<span class="chip">${escape(g.group)}</span>`).join('')}</div>`:'';};
+const cardTitle=s=>escape(M.titleFor(s));
+const sortedHistory=()=>db.history.slice().sort((a,b)=>b.date.localeCompare(a.date)||(b.finishedAt||0)-(a.finishedAt||0));
+function setTab(t){
+ tab=t;$('nav').querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===t?'page':'false'));
+ document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!==t+'View');
+ renderViews();window.scrollTo(0,0);
+}
+function draftCard(s){
+ let n=count(s),t=total(s),pct=t?Math.round(100*n/t):0;
+ let next=s.exercises.find(e=>e.sets.some(x=>x.status==='pending'));
+ return `<div class="card hero"><div class="row"><span class="kicker">SESSIONE IN CORSO</span><span class="muted">${date(s.date)}</span></div><h2>${cardTitle(s)}</h2>${tags(s)}<p class="muted">${s.exercises.length} esercizi · ${n}/${t} serie</p><div class="progressbar"><i style="width:${pct}%"></i></div>${next?`<p class="small">Prossimo: ${escape(next.name)}</p>`:''}${action('resume','Riprendi allenamento '+icon('arrow'),'primary wide',`data-id="${escape(s.id)}"`)}${action('discard','Annulla bozza','quiet small',`data-id="${escape(s.id)}"`)}</div>`;
+}
+function historyCard(s){
+ return `<button class="history-card" data-action="history-detail" data-id="${escape(s.id)}"><div class="row"><div><div class="kicker">${date(s.date)}</div><strong>${cardTitle(s)}</strong></div>${icon('arrow')}</div>${tags(s)}<div class="muted">${s.exercises.filter(e=>e.sets.some(M.isDone)).length} esercizi · ${M.workingCount(s)} serie allenanti</div></button>`;
+}
+function renderHome(){
+ let a=active(),others=db.drafts.filter(x=>x.id!==a?.id),last=sortedHistory()[0],week=M.progress(db.history,'all',7);
+ $('homeContent').innerHTML=`<div class="page-head"><div class="kicker">IL TUO TRAINING LOG</div><h1>Strength<span>.</span></h1><p class="muted">Forza, un allenamento alla volta.</p></div>
+ <div class="stat-grid two"><div class="card stat"><span>Ultimi 7 giorni</span><strong>${week.sessionCount}</strong><small>allenamenti</small></div><div class="card stat"><span>Serie allenanti</span><strong>${week.totalSets}</strong><small>ultimi 7 giorni</small></div></div>
+ ${a?draftCard(a):`<div class="card hero"><span class="kicker">ALLENAMENTO LIBERO</span><h2>Inizia quando vuoi.</h2><p class="muted">Aggiungi gli esercizi, registra le serie. I gruppi muscolari verranno riconosciuti automaticamente.</p>${action('new',icon('plus')+' Inizia allenamento','primary wide')}</div>`}
+ ${a?action('new',icon('plus')+' Nuovo allenamento','secondary wide'):''}
+ ${others.length?'<h2 class="section-title">Altre sessioni in corso</h2>'+others.map(draftCard).join(''):''}
+ <div class="row section-title"><h2>Ultima sessione</h2>${action('go-history','Vedi tutto','quiet small')}</div>
+ ${last?historyCard(last)+action('repeat','Ripeti questa scheda','secondary wide',`data-id="${escape(last.id)}"`):'<div class="empty">Nessun allenamento concluso. Il tuo storico inizierà qui.</div>'}
+ <div class="card settings-card"><div class="row"><h3>Backup e dati</h3>${icon('settings')}</div><p class="muted">I dati rimangono su questo dispositivo. Il backup ti permette di conservarli o spostarli.</p><div class="actions">${action('export','Esporta JSON')}${action('import','Importa JSON')}</div></div>`;
+}
+function groupsRecorded(){return M.categories.filter(g=>db.history.some(s=>M.groupsFor(s).some(x=>x.group===g)));}
+function groupOptions(selected){return `<option value="all" ${selected==='all'?'selected':''}>Tutti i gruppi</option>`+groupsRecorded().map(g=>`<option value="${escape(g)}" ${selected===g?'selected':''}>${escape(g)}</option>`).join('');}
+function renderHistory(){
+ if(filterHistory!=='all'&&!groupsRecorded().includes(filterHistory))filterHistory='all';
+ let list=sortedHistory().filter(s=>filterHistory==='all'||M.groupsFor(s).some(g=>g.group===filterHistory));
+ $('historyContent').innerHTML=`<div class="page-head"><div class="kicker">DIARIO</div><h1>Storico</h1><p class="muted">Le sedute che hai realmente concluso.</p></div><select id="historyFilter" aria-label="Filtra storico">${groupOptions(filterHistory)}</select>
+ ${list.length?list.map(historyCard).join(''):'<div class="empty">Nessuna sessione per questo filtro.</div>'}`;
+}
+function barRows(points,kind){
+ let max=Math.max(1,...points.map(p=>kind==='load'?p.kg:kind==='volume'?p.volume:p.count));
+ return `<div class="bar-list">${points.map(p=>{let v=kind==='load'?p.kg:kind==='volume'?p.volume:p.count;return `<div class="bar-row"><div class="row"><span class="muted">${date(p.date).slice(0,5)}</span><strong>${fmt(v)}${kind==='frequency'?'': ' kg'}${kind==='load'?` × ${p.reps}`:''}</strong></div><div class="progressbar"><i style="width:${100*v/max}%"></i></div></div>`}).join('')}</div>`;
+}
+function renderProgress(){
+ if(filterProgress!=='all'&&!groupsRecorded().includes(filterProgress))filterProgress='all';
+ let p=M.progress(db.history,filterProgress,period),e=p.exercises.find(x=>x.key===progressExercise);
+ if(!e&&p.exercises.length){e=p.exercises[0];progressExercise=e.key;}
+ let allGroups=M.progress(db.history,'all',period),top=Math.max(1,...allGroups.groups.map(g=>g.sets));
+ $('progressContent').innerHTML=`<div class="page-head"><div class="kicker">EVOLUZIONE</div><h1>Progressi</h1><p class="muted">Solo dati effettivi. Le serie di avvicinamento non entrano nelle statistiche.</p></div>
+ <div class="segments" role="group" aria-label="Periodo">${[[0,'Tutto'],[7,'7 gg'],[30,'30 gg'],[90,'90 gg']].map(([n,l])=>action('period',l,period===n?'selected':'',`data-period="${n}"`)).join('')}</div>
+ <select id="progressFilter" aria-label="Gruppo muscolare">${groupOptions(filterProgress)}</select>
+ <div class="stat-grid three"><div class="card stat"><span>Sessioni</span><strong>${p.sessionCount}</strong></div><div class="card stat"><span>Serie</span><strong>${p.totalSets}</strong></div><div class="card stat"><span>Volume kg</span><strong>${fmt(p.totalVolume)}</strong></div></div>
+ ${allGroups.groups.length?`<div class="card"><h3>Gruppi allenati</h3><p class="muted">Serie allenanti per gruppo primario</p><div class="bar-list">${allGroups.groups.map(g=>`<button class="group-bar" data-action="group-progress" data-group="${escape(g.group)}"><div class="row"><strong>${escape(g.group)}</strong><span>${g.sets}</span></div><div class="progressbar"><i style="width:${100*g.sets/top}%"></i></div></button>`).join('')}</div></div>`:''}
+ ${e?`<div class="card"><div class="row"><h3>Andamento esercizio</h3></div><select id="exerciseFilter" aria-label="Seleziona esercizio">${p.exercises.map(x=>`<option value="${escape(x.key)}" ${x.key===e.key?'selected':''}>${escape(x.name)}</option>`).join('')}</select><div class="stat-grid two compact"><div><span class="muted">Record nel periodo</span><strong>${e.pr?fmt(e.pr.kg)+' kg × '+e.pr.reps:'—'}</strong>${e.pr?`<small>RIR ${e.pr.rir} · ${date(e.pr.date)}</small>`:''}</div><div><span class="muted">Volume registrato</span><strong>${fmt(e.volume)} kg</strong><small>${e.sets} serie</small></div></div><div class="segments">${action('metric','Carico massimo',metric==='load'?'selected':'','data-metric="load"')}${action('metric','Volume',metric==='volume'?'selected':'','data-metric="volume"')}</div>
+ ${e.points.length?barRows(e.points.slice(-12),metric):''}<p class="muted small">Ultime ${Math.min(e.points.length,12)} sessioni registrate nel periodo. Il record è il carico più alto, non un massimale stimato.</p><details class="exercise-options"><summary>Serie effettive per sessione</summary>${e.sessions.slice(-12).reverse().map(v=>`<div class="card"><span class="kicker">${date(v.date)}</span>${v.sets.map((x,j)=>`<div class="logged-set"><span>S${j+1}</span><strong>${fmt(x.kg)} kg × ${x.reps}</strong><span>RIR ${x.rir}</span><span>${x.actual!=null?x.actual:x.rest}s ${x.actual!=null?'mis.':'prev.'}</span></div>`).join('')}</div>`).join('')}</details></div>
+ <div class="card"><h3>Record per esercizio</h3>${p.exercises.map(x=>`<button class="record-row" data-action="exercise-progress" data-key="${escape(x.key)}"><div><strong>${escape(x.name)}</strong><small>${escape(x.group)} · ${x.sets} serie</small></div><div class="right"><strong>${x.pr?fmt(x.pr.kg)+' kg':'—'}</strong><small>${x.pr?'× '+x.pr.reps+' · RIR '+x.pr.rir:''}</small></div></button>`).join('')}</div>`:'<div class="empty">Completa un allenamento con almeno una serie allenante per vedere i progressi.</div>'}
+ ${p.weekly.length?`<div class="card"><h3>Frequenza settimanale</h3><p class="muted">Sedute concluse nel periodo · settimana dal lunedì</p>${barRows(p.weekly.slice(-12),'frequency')}</div>`:''}
+ <p class="muted small">Volume = kg × ripetizioni delle serie allenanti. Confronta carichi dello stesso esercizio e macchinario; 0 kg a corpo libero non contribuisce al volume.</p>`;
+}
+function renderViews(){renderHome();renderHistory();renderProgress();tick();}
+function nextSet(s){for(let e of s.exercises)for(let x of e.sets)if(x.status==='pending')return {e,x};return null;}
+function renderSession(){
+ const s=active();if(!s)return;
+ const n=count(s),t=total(s),next=nextSet(s);
+ $('workoutName').textContent=M.titleFor(s);$('sessionDate').value=s.date;
+ $('sessionTitle').value=s.title;$('sessionNote').value=s.note;
+ $('sessionMeta').textContent=`${s.exercises.length} esercizi · ${n}/${t} serie`;
+ $('sessionBar').style.width=(t?100*n/t:0)+'%';
+ $('sessionGroups').innerHTML=tags(s);
+ $('finish').disabled=!n;
+ $('nextInfo').innerHTML=next?`<div class="row"><div><span class="kicker">PROSSIMA SERIE</span><strong>${escape(next.e.name)} · S${next.e.sets.indexOf(next.x)+1}</strong></div>${action('jump',icon('arrow'),'round',`data-e="${escape(next.e.id)}" data-set="${escape(next.x.id)}" aria-label="Vai alla prossima serie"`)}</div>`:s.exercises.length?'<span class="muted">Tutte le serie sono state gestite.</span>':'<span class="muted">Aggiungi il primo esercizio per iniziare.</span>';
+ $('exerciseList').innerHTML=s.exercises.length?s.exercises.map((e,i)=>{
+ let previous=M.latest(db.history,e.name,s.id)[0],last=previous?.exercises.flatMap(M.workSets)||[];
+ let c=e.sets.filter(M.isDone).length;
+ return `<section class="card exercise" id="ex-${escape(e.id)}">
+ <button class="exercise-head" data-action="collapse" data-e="${escape(e.id)}"><div class="flex"><strong>${escape(e.name)}</strong><span class="muted">${escape(e.group)} · ${c}/${e.sets.length} serie</span></div><span class="chevron ${collapsed.has(e.id)?'':'rotated'}">${icon('arrow')}</span></button>
+ ${collapsed.has(e.id)?'':`<div class="exercise-body">
+ ${last.length?`<div class="last-info"><span class="kicker">ULTIMA SEDUTA · ${date(previous.session.date)}</span><span>${last.slice(0,6).map(x=>`${fmt(x.kg)} × ${x.reps} · RIR ${x.rir}`).join(' / ')}${last.length>6?' …':''}</span></div>`:''}
+ <div class="set-table"><div class="set-row table-head"><span>S</span><span>Kg</span><span>Rip.</span><span>RIR</span><span>Rec(s)</span><span>✓</span></div>
+ ${e.sets.map((x,j)=>renderSet(s,e,x,j,next)).join('')}</div>
+ <div class="actions add-actions">${action('add-set','+ Serie','secondary small',`data-e="${escape(e.id)}"`)}${action('add-warmup','+ Avvicinamento','quiet small',`data-e="${escape(e.id)}"`)}</div>
+ <details class="exercise-options"><summary>Impostazioni esercizio</summary><label>Gruppo muscolare<select data-field="group" data-e="${escape(e.id)}">${M.categories.map(g=>`<option ${g===e.group?'selected':''}>${escape(g)}</option>`).join('')}</select></label><label>Note tecniche<input data-field="note" data-e="${escape(e.id)}" value="${escape(e.note)}" placeholder="Aggiungi una nota"></label><div class="actions">${action('move-up','↑ Sposta','secondary small',`data-e="${escape(e.id)}" ${i===0?'disabled':''}`)}${action('move-down','↓ Sposta','secondary small',`data-e="${escape(e.id)}" ${i===s.exercises.length-1?'disabled':''}`)}${action('remove-ex','Rimuovi esercizio','danger quiet small',`data-e="${escape(e.id)}"`)}</div></details>
+ </div>`}</section>`;
+ }).join(''):`<div class="empty empty-workout"><div class="large-icon">${icon('workout')}</div><h3>Allenamento libero</h3><p>Aggiungi qualsiasi esercizio. Nessuna scheda obbligatoria.</p></div>`;
+ $('addExercise').textContent=s.exercises.length?'+ Aggiungi esercizio':'+ Aggiungi il primo esercizio';
+ tick();
+}
+function renderSet(s,e,x,j,next){
+ let suggest=M.suggestion(s,e,x,db.history),isNext=next?.x.id===x.id,attrs=`data-e="${escape(e.id)}" data-set="${escape(x.id)}"`;
+ const fields=[['kg',suggest?.kg??'—'],['reps',x.targetReps??'—'],['rir',x.targetRir??'—'],['rest','s']];
+ return `<div class="set-block ${x.status} ${isNext?'next-set':''}" id="set-${escape(x.id)}"><div class="set-row"><button class="set-kind" data-action="set-menu" ${attrs} aria-label="Opzioni serie ${j+1}">${x.kind==='warmup'?'A':j+1}</button>${fields.map(([k,ph])=>`<input type="text" inputmode="${k==='kg'||k==='rir'?'decimal':'numeric'}" autocomplete="off" ${attrs} data-field="${k}" value="${escape(x[k])}" placeholder="${escape(ph)}" aria-label="${escape(e.name)} serie ${j+1} ${k}" ${x.status==='skip'?'disabled':''}>`).join('')}${action('mark',x.status==='done'?icon('check'):x.status==='skip'?'–':'○',x.status==='done'?'set-check done':'set-check',`${attrs} aria-label="${x.status==='done'?'Riapri':'Completa'} serie ${j+1}"`)}</div>
+ ${isNext&&suggest?`<div class="set-help"><span>${escape(suggest.origin)}: ${fmt(suggest.source.kg)} kg × ${suggest.source.reps} · RIR ${suggest.source.rir}</span>${action('apply',fmt(suggest.kg)+' kg','suggest',attrs+' title="Applica solo il carico suggerito"')}</div>`:''}
+ ${x.actual!=null?`<p class="muted tiny set-help">Recupero misurato: ${fmt(x.actual)} s</p>`:''}
+ </div>`;
+}
+function openWorkout(s){
+ if(!s)return;db.activeId=s.id;collapsed=new Set(s.exercises.filter(e=>e.sets.every(x=>x.status!=='pending')).map(e=>e.id));save();renderSession();renderViews();
+ if(!$('workoutDialog').open)$('workoutDialog').showModal();
+}
+function newWorkout(from){
+ let s=from?M.repeat(from):M.newSession();db.drafts.push(s);openWorkout(s);
+}
+function finishWorkout(){
+ const s=active();if(!s||!count(s))return;
+ let n=count(s),t=total(s);
+ if(n<t&&!confirm(`Hai completato ${n}/${t} serie. Concludere e segnare le altre come non eseguite?`))return;
+ let h=M.finalize(s),i=db.history.findIndex(x=>x.id===h.id);
+ if(i>=0)db.history[i]=h;else db.history.push(h);
+ db.drafts=db.drafts.filter(x=>x.id!==s.id);db.activeId=db.drafts.at(-1)?.id??null;notified=null;let ok=save();
+ $('workoutDialog').close();setTab('history');openHistory(h.id);
+ notice(ok?'Allenamento salvato nello storico.':'Allenamento registrato in memoria: esporta un backup.');
+}
+function openHistory(id){
+ let s=db.history.find(x=>x.id===id);if(!s)return;selectedHistory=id;
+ $('detailTitle').textContent=M.titleFor(s);$('detailBody').innerHTML=`<div class="row"><span class="kicker">${date(s.date)}</span><span class="muted">${M.workingCount(s)} serie allenanti</span></div>${tags(s)}
+ ${s.exercises.map(e=>`<div class="card"><h3>${escape(e.name)}</h3><p class="muted">${escape(e.group)}</p>${e.sets.map((x,j)=>`<div class="logged-set"><span>${x.kind==='warmup'?'A':'S'}${j+1}</span><strong>${M.isDone(x)?`${fmt(x.kg)} kg × ${x.reps}`:'Non eseguita'}</strong><span>${M.isDone(x)?`RIR ${x.rir}`:''}</span><span>${M.isDone(x)?`${x.actual!=null?x.actual:x.rest}s`+(x.actual!=null?' mis.':' prev.') :''}</span></div>`).join('')}${e.note?`<p class="muted">${escape(e.note)}</p>`:''}</div>`).join('')}
+ ${s.note?`<p class="card">${escape(s.note)}</p>`:''}
+ <div class="actions">${action('repeat','Ripeti scheda','primary',`data-id="${escape(id)}"`)}${action('edit-history','Modifica','secondary',`data-id="${escape(id)}"`)}</div>
+ <div class="actions">${action('copy-report','Copia per ChatGPT','secondary',`data-id="${escape(id)}"`)}${action('share-report','Condividi','secondary',`data-id="${escape(id)}"`)}</div><textarea id="detailReport" readonly hidden aria-label="Riepilogo"></textarea><p class="muted small">Le sessioni sono locali. Incolla il riepilogo in ChatGPT per renderlo disponibile nella chat.</p>${action('delete-history','Elimina sessione','danger quiet small',`data-id="${escape(id)}"`)}`;
+ if(!$('detailDialog').open)$('detailDialog').showModal();
+}
+function libraryList(){
+ let map=new Map();M.library.forEach(x=>map.set(M.normalize(x.name),x));db.custom.forEach(x=>map.set(M.normalize(x.name),{...map.get(M.normalize(x.name)),...x}));
+ return [...map.values()];
+}
+function recentNames(){
+ let seen=new Set(),out=[];
+ for(let s of [...db.drafts.slice().reverse(),...sortedHistory()])for(let e of s.exercises){let k=M.normalize(e.name);if(!seen.has(k)){seen.add(k);out.push({name:e.name,group:e.group});}}
+ return out;
+}
+function showPicker(){
+ $('searchExercise').value='';pickerTab=recentNames().length?'recent':'all';renderPicker();$('pickerDialog').showModal();
+}
+function renderPicker(){
+ let q=$('searchExercise').value.trim(),n=M.normalize(q),lib=libraryList(),recent=recentNames();
+ let src=q?Array.from(new Map([...lib,...recent].map(x=>[M.normalize(x.name),x])).values()).filter(x=>M.normalize(x.name).includes(n)||M.normalize(x.group).includes(n)):pickerTab==='recent'?recent.length?recent:lib.slice(0,12):lib;
+ $('pickerTabs').innerHTML=action('picker-recent','Recenti',pickerTab==='recent'?'selected':'')+action('picker-all','Catalogo',pickerTab==='all'?'selected':'');
+ $('pickerResults').innerHTML=src.length?src.map(x=>`<button class="pick-row" data-action="pick" data-name="${escape(x.name)}"><div><strong>${escape(x.name)}</strong><span class="muted">${escape(M.classify(x.name,db.custom))}</span></div>${icon('plus')}</button>`).join(''):'<div class="empty">Nessun risultato. Puoi creare un nuovo esercizio.</div>';
+ let exists=lib.some(x=>M.normalize(x.name)===n)||recent.some(x=>M.normalize(x.name)===n);
+ $('customAdd').innerHTML=q&&!exists?`<div class="card"><div class="kicker">NUOVO ESERCIZIO</div><h3>${escape(q)}</h3><p class="muted">Gruppo rilevato: ${escape(M.classify(q,db.custom))}. Potrai correggerlo.</p>${action('custom-pick','Aggiungi esercizio','primary wide')}</div>`:'';
+}
+function addExercise(name){
+ let s=active();name=String(name||'').trim().slice(0,120);if(!s||!name)return;
+ let e=M.newExercise(name,db.custom);
+ if(s.exercises.some(x=>M.normalize(x.name)===M.normalize(e.name))&&!confirm('Esercizio già presente. Aggiungerlo di nuovo?'))return;
+ if(!libraryList().some(x=>M.normalize(x.name)===M.normalize(name)))db.custom.push({name:e.name,group:e.group});
+ s.exercises.push(e);collapsed.delete(e.id);$('pickerDialog').close();save();renderSession();
+ setTimeout(()=>$('ex-'+e.id)?.scrollIntoView({block:'start',behavior:'smooth'}),30);
+}
+function editSetMenu(e,x){
+ $('setMenu').innerHTML=`<h3>Serie ${e.sets.indexOf(x)+1} · ${escape(e.name)}</h3><p class="muted">Tipo di serie e obiettivi suggeriti</p><label>Tipo<select id="setKind"><option value="work" ${x.kind==='work'?'selected':''}>Allenante</option><option value="warmup" ${x.kind==='warmup'?'selected':''}>Avvicinamento</option></select></label><div class="stat-grid two"><label>Rep target<input id="targetReps" type="number" min="1" value="${escape(x.targetReps)}"></label><label>RIR target<input id="targetRir" type="number" min="0" step="0.5" value="${escape(x.targetRir)}"></label></div><div class="actions">${action('save-set-options','Salva','primary',`data-e="${escape(e.id)}" data-set="${escape(x.id)}"`)}${action('skip-set',x.status==='skip'?'Ripristina':'Salta serie','secondary',`data-e="${escape(e.id)}" data-set="${escape(x.id)}"`)}${action('remove-set','Rimuovi','danger quiet',`data-e="${escape(e.id)}" data-set="${escape(x.id)}"`)}</div>`;
+ $('setDialog').showModal();
+}
+const fmtTime=n=>`${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;
+function prepareSound(){try{const AC=window.AudioContext||window.webkitAudioContext;if(AC){sound=sound||new AC();sound.resume().catch(()=>{});}}catch(e){}}
+function beep(){try{if(!sound||sound.state!=='running')return;let o=sound.createOscillator(),g=sound.createGain();o.frequency.value=740;g.gain.value=.08;o.connect(g);g.connect(sound.destination);o.start();o.stop(sound.currentTime+.18);}catch(e){}}
+function startTimer(s,x=null,seconds=120,label='Recupero'){
+ prepareSound();let now=Date.now();s.timer={start:now,end:now+Math.max(1,Math.floor(Number(seconds)||120))*1000,setId:x?.id??null,label};notified=null;save();tick();
+}
+function stopTimer(s,measure=true){
+ if(!s?.timer)return;let t=s.timer;
+ if(measure&&t.setId){let x=s.exercises.flatMap(e=>e.sets).find(x=>x.id===t.setId);if(x)x.actual=Math.max(0,Math.round((Date.now()-t.start)/1000));}
+ s.timer=null;notified=null;save();tick();
+}
+function tick(){
+ let s=active(),t=s?.timer,seconds=t?Math.ceil((t.end-Date.now())/1000):0;
+ let value=t?(seconds<0?'+':'')+fmtTime(Math.abs(seconds)):'—:—';
+ $('timerClock').textContent=value;$('globalClock').textContent=value;
+ $('timerLabel').textContent=t?seconds<=0?'Recupero previsto completato':t.label:'Timer pronto';
+ $('globalTimer').hidden=!t;$('timerCard').classList.toggle('expired',!!t&&seconds<=0);
+ if(t&&seconds<=0&&notified!==t.end){notified=t.end;if(!document.hidden&&Date.now()-t.end<1500){beep();try{navigator.vibrate?.(120);}catch(e){}}}
+}
+function refreshStatus(){
+ let s=active();if(!s)return;let t=total(s),n=count(s);$('sessionMeta').textContent=`${s.exercises.length} esercizi · ${n}/${t} serie`;$('sessionBar').style.width=(t?100*n/t:0)+'%';$('finish').disabled=!n;$('workoutName').textContent=M.titleFor(s);$('sessionGroups').innerHTML=tags(s);
+}
+function readNumber(raw,integer=false){let v=String(raw).trim().replace(',','.');if(v==='')return '';if(!/^\d+(?:\.\d+)?$/.test(v))return null;let n=Number(v);return Number.isFinite(n)&&n>=0&&(!integer||Number.isInteger(n))?n:null;}
+function fields(ev){
+ const t=ev.target,f=t.dataset.field,s=active();if(!f||!s)return;
+ let e=s.exercises.find(x=>x.id===t.dataset.e),x=e?.sets.find(x=>x.id===t.dataset.set);
+ if(!e)return;
+ if(f==='group'){
+  if(!M.categories.includes(t.value))return;e.group=t.value;let i=db.custom.findIndex(v=>M.normalize(v.name)===M.normalize(e.name));let c={name:e.name,group:e.group};if(i<0)db.custom.push(c);else db.custom[i]={...db.custom[i],...c};save();renderSession();return;
+ }
+ if(f==='note'){e.note=t.value.slice(0,500);save();return;}
+ if(!x||!['kg','reps','rir','rest'].includes(f))return;
+ let v=readNumber(t.value,f==='reps'||f==='rest');if(v===null){t.setAttribute('aria-invalid','true');x[f]='';}else{t.removeAttribute('aria-invalid');x[f]=v;}
+ if(x.status==='done'&&!M.isDone(x)){x.status='pending';if(s.timer?.setId===x.id)stopTimer(s,false);let block=t.closest('.set-block');block?.classList.remove('done');let check=block?.querySelector('.set-check');if(check){check.classList.remove('done');check.textContent='○';}}
+ save();refreshStatus();
+}
+function mark(e,x){
+ let s=active();if(x.status!=='pending'){if(s.timer?.setId===x.id)stopTimer(s,false);x.status='pending';x.actual=null;}
+ else{
+  let test={...x,status:'done'};if(!M.isDone(test)){notice('Inserisci kg, ripetizioni e RIR effettivi.');let first=document.querySelector(`#set-${CSS.escape(x.id)} input[aria-invalid="true"],#set-${CSS.escape(x.id)} input`);first?.focus();return;}
+  if(x.rest==='')x.rest=120;x.status='done';x.actual=null;if(x.rest>0)startTimer(s,x,x.rest,e.name+' · S'+(e.sets.indexOf(x)+1));else stopTimer(s,false);
+ }
+ save();renderSession();renderViews();
+}
+function downloadBackup(){
+ const data=JSON.stringify(db,null,2);let url=URL.createObjectURL(new Blob([data],{type:'application/json'}));let a=document.createElement('a');a.href=url;a.download='strength-backup-'+M.localDate()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+async function importBackup(file){
+ if(!file)return;
+ try{
+  let incoming=M.migrate(JSON.parse(await file.text())),n=0,skips=0;
+  if(!M.validDb(incoming))throw Error('bad backup');
+  for(let h of incoming.history){if(db.history.some(x=>x.id===h.id)){skips++;continue;}db.history.push(M.clone(h));n++;}
+  for(let d of incoming.drafts){if(db.drafts.some(x=>x.id===d.id)||db.history.some(x=>x.id===d.id)){skips++;continue;}db.drafts.push(M.clone(d));n++;}
+  for(let c of incoming.custom){if(!db.custom.some(x=>M.normalize(x.name)===M.normalize(c.name)))db.custom.push(c);}
+  if(!active()&&db.drafts.length)db.activeId=db.drafts.at(-1).id;
+  save();renderViews();notice(`${n} sessioni importate${skips?' · '+skips+' già presenti':''}.`);
+ }catch(e){notice('Backup non valido. Nessun dato importato.');}
+}
+async function shareReport(id,share=false){
+ let s=db.history.find(x=>x.id===id)||active();if(!s)return;
+ let text=M.report(s);
+ if(share&&navigator.share){try{await navigator.share({title:M.titleFor(s),text});return;}catch(e){if(e.name==='AbortError')return;}}
+ try{await navigator.clipboard.writeText(text);notice('Copiato. Incollalo nella chat di ChatGPT.');}
+ catch(e){let out=$('detailDialog').open?$('detailReport'):$('sessionReport');if(out){out.hidden=false;out.value=text;out.focus();out.select();notice('Seleziona e copia il riepilogo.');}}
+}
+$('nav').innerHTML=[['home','Home','home'],['workout','Allenamento','workout'],['history','Storico','history'],['progress','Progressi','progress']].map(([t,l,i])=>`<button data-tab="${t}" aria-current="${t==='home'?'page':'false'}">${icon(i)}<span>${l}</span></button>`).join('');
+$('nav').addEventListener('click',ev=>{let b=ev.target.closest('[data-tab]');if(!b)return;if(b.dataset.tab==='workout'){active()?openWorkout(active()):newWorkout();}else setTab(b.dataset.tab);});
+document.addEventListener('click',ev=>{
+ let b=ev.target.closest('[data-action]');if(!b||b.disabled)return;let a=b.dataset.action,s=active(),e=s?.exercises.find(x=>x.id===b.dataset.e),x=e?.sets.find(x=>x.id===b.dataset.set),id=b.dataset.id;
+ if(a==='new'){newWorkout();return;}
+ if(a==='resume'){openWorkout(db.drafts.find(x=>x.id===id));return;}
+ if(a==='discard'){if(confirm('Eliminare questa sessione in corso?')){db.drafts=db.drafts.filter(x=>x.id!==id);if(db.activeId===id)db.activeId=db.drafts.at(-1)?.id??null;save();renderViews();}return;}
+ if(a==='go-history'){setTab('history');return;}
+ if(a==='history-detail'){openHistory(id);return;}
+ if(a==='repeat'){let h=db.history.find(x=>x.id===id);if(h){if($('detailDialog').open)$('detailDialog').close();newWorkout(h);}return;}
+ if(a==='edit-history'){let h=db.history.find(x=>x.id===id);if(h){let draft=db.drafts.find(x=>x.id===id);if(!draft){draft=M.clone(h);draft.finishedAt=null;draft.timer=null;db.drafts.push(draft);}$('detailDialog').close();openWorkout(draft);}return;}
+ if(a==='delete-history'){if(confirm('Eliminare definitivamente questa sessione dallo storico?')){db.history=db.history.filter(x=>x.id!==id);save();$('detailDialog').close();renderViews();}return;}
+ if(a==='copy-report'||a==='share-report'){shareReport(id,a==='share-report');return;}
+ if(a==='export'){downloadBackup();return;}
+ if(a==='import'){$('backupFile').click();return;}
+ if(a==='period'){period=+b.dataset.period;renderProgress();return;}
+ if(a==='metric'){metric=b.dataset.metric;renderProgress();return;}
+ if(a==='group-progress'){filterProgress=b.dataset.group;progressExercise='';renderProgress();return;}
+ if(a==='exercise-progress'){progressExercise=b.dataset.key;renderProgress();$('exerciseFilter')?.scrollIntoView({behavior:'smooth',block:'center'});return;}
+ if(a==='close-workout'){$('workoutDialog').close();return;}
+ if(a==='close-detail'){$('detailDialog').close();return;}
+ if(a==='close-picker'){$('pickerDialog').close();return;}
+ if(a==='close-set'){$('setDialog').close();return;}
+ if(a==='open-timer-session'){openWorkout(active());return;}
+ if(a==='add-exercise'){showPicker();return;}
+ if(a==='picker-recent'||a==='picker-all'){pickerTab=a==='picker-recent'?'recent':'all';renderPicker();return;}
+ if(a==='pick'||a==='custom-pick'){addExercise(a==='pick'?b.dataset.name:$('searchExercise').value);return;}
+ if(!s)return;
+ if(a==='finish'){finishWorkout();return;}
+ if(a==='start-timer'){let n=nextSet(s);startTimer(s,null,n?.x.rest||120,'Recupero manuale');return;}
+ if(a==='stop-timer'){stopTimer(s,true);if($('workoutDialog').open)renderSession();return;}
+ if(a==='plus-timer'){if(s.timer){s.timer.end+=30000;notified=null;save();tick();}else startTimer(s,null,150,'Recupero manuale');return;}
+ if(!e)return;
+ if(a==='collapse'){collapsed.has(e.id)?collapsed.delete(e.id):collapsed.add(e.id);renderSession();return;}
+ if(a==='jump'){collapsed.delete(e.id);renderSession();setTimeout(()=>$('set-'+b.dataset.set)?.scrollIntoView({behavior:'smooth',block:'center'}),20);return;}
+ if(a==='add-set'||a==='add-warmup'){let prev=e.sets.at(-1),v=M.emptySet({reps:prev?.targetReps||8,rir:[prev?.targetRir??2],rest:prev?.rest||120},0,a==='add-warmup'?'warmup':'work');if(a==='add-warmup'){let i=e.sets.findIndex(y=>y.kind==='work'&&y.status==='pending');if(i<0)e.sets.push(v);else e.sets.splice(i,0,v);}else e.sets.push(v);save();renderSession();setTimeout(()=>$('set-'+v.id)?.scrollIntoView({behavior:'smooth',block:'center'}),20);return;}
+ if(a==='remove-ex'){if(e.sets.some(M.isDone)&&!confirm('Rimuovere anche le serie già registrate di questo esercizio?'))return;if(e.sets.some(y=>s.timer?.setId===y.id))stopTimer(s,false);s.exercises=s.exercises.filter(y=>y!==e);save();renderSession();return;}
+ if(a==='move-up'||a==='move-down'){let i=s.exercises.indexOf(e),j=i+(a==='move-up'?-1:1);if(j>=0&&j<s.exercises.length){[s.exercises[i],s.exercises[j]]=[s.exercises[j],s.exercises[i]];save();renderSession();}return;}
+ if(!x)return;
+ if(a==='mark'){mark(e,x);return;}
+ if(a==='apply'){let sg=M.suggestion(s,e,x,db.history);if(sg){x.kg=sg.kg;save();renderSession();}return;}
+ if(a==='set-menu'){editSetMenu(e,x);return;}
+ if(a==='save-set-options'){let rep=readNumber($('targetReps').value,true),rir=readNumber($('targetRir').value);if(rep===null||rep===''||rep<1||rir===null||rir===''){notice('Controlla i valori target.');return;}x.kind=$('setKind').value;x.targetReps=rep;x.targetRir=rir;$('setDialog').close();save();renderSession();return;}
+ if(a==='skip-set'){if(x.status==='done'&&!confirm('Segnare la serie già completata come non eseguita?'))return;if(s.timer?.setId===x.id)stopTimer(s,false);x.status=x.status==='skip'?'pending':'skip';x.actual=null;$('setDialog').close();save();renderSession();return;}
+ if(a==='remove-set'){if(x.status==='done'&&!confirm('Eliminare la serie già registrata?'))return;if(s.timer?.setId===x.id)stopTimer(s,false);e.sets=e.sets.filter(y=>y!==x);$('setDialog').close();save();renderSession();}
+});
+$('exerciseList').addEventListener('input',ev=>{if(ev.target.dataset.field!=='group')fields(ev);});
+$('exerciseList').addEventListener('change',ev=>{if(ev.target.dataset.field==='group')fields(ev);});
+$('sessionTitle').addEventListener('input',()=>{let s=active();if(s){s.title=$('sessionTitle').value.slice(0,100);save();refreshStatus();}});
+$('sessionNote').addEventListener('input',()=>{let s=active();if(s){s.note=$('sessionNote').value.slice(0,1000);save();}});
+$('sessionDate').addEventListener('change',()=>{let s=active(),v=$('sessionDate').value;if(s&&/^\d{4}-\d{2}-\d{2}$/.test(v)){s.date=v;save();}});
+$('searchExercise').addEventListener('input',renderPicker);
+$('backupFile').addEventListener('change',async()=>{await importBackup($('backupFile').files[0]);$('backupFile').value='';});
+document.addEventListener('change',ev=>{let t=ev.target;if(t.id==='historyFilter'){filterHistory=t.value;renderHistory();}if(t.id==='progressFilter'){filterProgress=t.value;progressExercise='';renderProgress();}if(t.id==='exerciseFilter'){progressExercise=t.value;renderProgress();}});
+$('workoutDialog').addEventListener('close',()=>{save();renderViews();});
+document.addEventListener('visibilitychange',tick);
+save();setTab('home');setInterval(tick,250);
+if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
+})();
