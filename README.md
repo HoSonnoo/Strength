@@ -21,3 +21,6 @@ The interface borrows the workflow principles of Vyro (bottom navigation, exerci
 
 ## iPhone lock-screen timer (2.5)
 An installed web app cannot create an ActivityKit Live Activity. To use the iPhone Clock timer, create a Shortcuts shortcut named `Strength Timer`: Get Numbers from Shortcut Input, then Start Timer with that number in seconds. Use the in-app setup/test and Timer iPhone button while a rest countdown is active. The app passes only remaining seconds through the documented Shortcuts URL scheme, after saving local data. Clock timers are independent: the PWA cannot verify the start, stop them or update their duration. This feature requires user setup and a tap, and physical-device testing. No workout data is sent to a server.
+
+## Local set import (2.7)
+The chest workout offers **Importa serie multipower**. Paste semicolon-delimited triples (total plate kg, actual reps, RIR) for the first one to four working sets, followed by the proposed total kg for remaining sets. Confirm the preview before applying. Existing conflicting results require confirmation; measured rests are not fabricated, unrelated exercises and history are untouched. Workout results stay on the device, not in the repository.

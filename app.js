@@ -3,7 +3,7 @@
 'use strict';
 const M=StrengthModel,$=id=>document.getElementById(id);
 const KEY='strength-tracker-free-v3',OLD='strength-tracker-pwa-1';
-const APP_VERSION='2.6';
+const APP_VERSION='2.7';
 let db=M.freshDb(),blocked=false,persist=true;
 try{
  let raw=localStorage.getItem(KEY);
@@ -50,7 +50,7 @@ function renderHome(){
  <div class="stat-grid two"><div class="card stat"><span>Ultimi 7 giorni</span><strong>${week.sessionCount}</strong><small>allenamenti</small></div><div class="card stat"><span>Serie allenanti</span><strong>${week.totalSets}</strong><small>ultimi 7 giorni</small></div></div>
  ${a?draftCard(a):`<div class="card hero"><span class="kicker">ALLENAMENTO LIBERO</span><h2>Inizia quando vuoi.</h2><p class="muted">Aggiungi gli esercizi, registra le serie. I gruppi muscolari verranno riconosciuti automaticamente.</p>${action('new',icon('plus')+' Inizia allenamento','primary wide')}</div>`}
  ${a?action('new',icon('plus')+' Nuovo allenamento','secondary wide'):''}
- <div class="card hero"><span class="kicker">SCHEDA AGGIORNATA</span><h2>Petto · Strength &amp; Power</h2><p class="muted">4 esercizi · 14 serie allenanti + 6 avvicinamenti.</p><p style="margin-top:8px;font-weight:650">Avvicinamento panca: 60 / 70 / 80 kg</p><p class="muted">Panca: 85 / 85 / 87,5 / 87,5 kg</p><p class="muted">Pin Press al multipower: carico espresso in dischi totali.</p>${action('chest-preset',icon('workout')+' Apri scheda petto','primary wide')}${action('smith-entry-home','Registra prima serie multipower','secondary wide','style="margin-top:8px"')}${db.drafts.some(x=>x.preset==='chest-strength')?action('chest-new','Crea nuova scheda aggiornata','secondary wide','style="margin-top:8px"'):''}</div>
+ <div class="card hero"><span class="kicker">SCHEDA AGGIORNATA</span><h2>Petto · Strength &amp; Power</h2><p class="muted">4 esercizi · 14 serie allenanti + 6 avvicinamenti.</p><p style="margin-top:8px;font-weight:650">Avvicinamento panca: 60 / 70 / 80 kg</p><p class="muted">Panca: 85 / 85 / 87,5 / 87,5 kg</p><p class="muted">Pin Press al multipower: carico espresso in dischi totali.</p>${action('chest-preset',icon('workout')+' Apri scheda petto','primary wide')}${action('smith-entry-home','Importa serie multipower','secondary wide','style="margin-top:8px"')}${db.drafts.some(x=>x.preset==='chest-strength')?action('chest-new','Crea nuova scheda aggiornata','secondary wide','style="margin-top:8px"'):''}</div>
  ${others.length?'<h2 class="section-title">Altre sessioni in corso</h2>'+others.map(draftCard).join(''):''}
  <div class="row section-title"><h2>Ultima sessione</h2>${action('go-history','Vedi tutto','quiet small')}</div>
  ${last?historyCard(last)+action('repeat','Ripeti questa scheda','secondary wide',`data-id="${escape(last.id)}"`):'<div class="empty">Nessun allenamento concluso. Il tuo storico inizierà qui.</div>'}
@@ -105,7 +105,7 @@ function renderSession(){
  ${collapsed.has(e.id)?'':`<div class="exercise-body">
  ${last.length?`<div class="last-info"><span class="kicker">ULTIMA SEDUTA · ${date(previous.session.date)}</span><span>${last.slice(0,6).map(x=>`${fmt(x.kg)} × ${x.reps} · RIR ${x.rir}`).join(' / ')}${last.length>6?' …':''}</span></div>`:''}
  ${s.preset==='chest-strength'&&e.note?`<p class="muted small" style="margin-bottom:10px">${escape(e.note)}</p><p class="muted tiny" style="margin-bottom:8px">Kg e ripetizioni proposti sono modificabili. Registra il RIR effettivo e conferma con ✓.</p>`:''}
- ${(e.name==='Dead Stop Bench Press al multipower'||e.name==='Dead Stop Bench Press')&&s.preset==='chest-strength'?action('smith-entry','Registra prima serie multipower','secondary small','style="margin-bottom:10px"'):''}
+ ${(e.name==='Dead Stop Bench Press al multipower'||e.name==='Dead Stop Bench Press')&&s.preset==='chest-strength'?action('smith-entry','Importa serie multipower','secondary small','style="margin-bottom:10px"'):''}
  <div class="set-table"><div class="set-row table-head"><span>S</span><span>${e.name==='Dead Stop Bench Press al multipower'?'Kg dischi':e.name==='Distensioni inclinate con manubri'?'Kg/man.':e.name==='Croci ai cavi'?'Kg/lato':'Kg'}</span><span>Rip.</span><span>RIR</span><span>Rec(s)</span><span>✓</span></div>
  ${e.sets.map((x,j)=>renderSet(s,e,x,j,next)).join('')}</div>
  <div class="actions add-actions">${action('add-set','+ Serie','secondary small',`data-e="${escape(e.id)}"`)}${action('add-warmup','+ Avvicinamento','quiet small',`data-e="${escape(e.id)}"`)}</div>
@@ -134,16 +134,16 @@ function newWorkout(from){
 function openChestPreset(forceNew=false){let s=forceNew?null:(active()?.preset==='chest-strength'?active():db.drafts.filter(x=>x.preset==='chest-strength').at(-1));if(!s){s=M.chestPreset();db.drafts.push(s);}openWorkout(s);return s;}
 function recordSmithEntry(s){
  if(!s||!M.smithExercise(s)){notice('Apri la scheda petto con il Dead Stop Bench Press.');return;}
- const raw=prompt('Incolla il codice della serie: kg totali; ripetizioni; RIR; kg prossime serie.','');
+ const raw=prompt('Incolla il codice delle serie: kg totali; ripetizioni; RIR per ogni serie; kg prossime serie.','');
  if(raw==null||!raw.trim())return;
  try{
-  const data=M.parseSmithEntry(raw),e=M.smithExercise(s),first=e.sets.filter(x=>x.kind==='work')[0];
-  const different=first?.status==='done'&&(first.kg!==data.kg||first.reps!==data.reps||first.rir!==data.rir);
-  const message='Sessione '+date(s.date)+' · multipower. Registra S1: '+fmt(data.kg)+' kg totali ('+fmt(data.kg/2)+' per lato) × '+data.reps+' · RIR '+data.rir+'. Prossime serie: '+fmt(data.nextKg)+' kg totali. Confermi che le serie registrate di questo esercizio sono state eseguite al multipower?'+(different?' La S1 già registrata verrà corretta.':'');
+  const data=M.parseSmithEntry(raw),e=M.smithExercise(s),conflicts=M.smithConflicts(s,data);
+  const rows=data.entries.map((v,i)=>'S'+(i+1)+': '+fmt(v.kg)+' kg totali ('+fmt(v.kg/2)+' per lato) × '+v.reps+' · RIR '+fmt(v.rir)).join('\n');
+  const message='Sessione '+date(s.date)+' · multipower.\n'+rows+'\nProssime serie: '+fmt(data.nextKg)+' kg totali. Confermi?'+(conflicts.length?' Le serie già registrate '+conflicts.join(', ')+' verranno corrette.':'')+' Il recupero misurato non viene inventato.';
   if(!confirm(message))return;
-  M.applySmithEntry(s,data,different);
-  save();collapsed.delete(e.id);renderSession();renderViews();notice('Prima serie registrata. Recupero effettivo non inventato; avvia manualmente il timer se necessario.');
- }catch(err){notice(err.message||'Impossibile registrare la serie.');}
+  M.applySmithEntry(s,data,conflicts.length>0);
+  const ok=save();collapsed.delete(e.id);renderSession();renderViews();notice(ok?data.entries.length+' serie registrate. Recupero non misurato lasciato vuoto; avvia il timer manualmente se necessario.':'Salvataggio locale non disponibile. Esporta un backup.');
+ }catch(err){notice(err.message||'Impossibile registrare le serie.');}
 }
 function finishWorkout(){
  const s=active();if(!s||!count(s))return;

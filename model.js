@@ -118,28 +118,44 @@ function refreshChestDraft(s){
 // A local-only, user-confirmed entry. The actual result is never shipped in the public preset.
 function parseSmithEntry(code){
  const parts=String(code??'').trim().split(';').map(v=>v.trim().replace(',','.'));
- if(parts.length!==4||parts.some(v=>!/^\d+(?:\.\d+)?$/.test(v)))throw Error('Formato: kg totali; ripetizioni; RIR; kg prossime serie.');
- const [kg,reps,rir,nextKg]=parts.map(Number);
- if(kg<=0||kg>1000||!Number.isInteger(reps)||reps<1||reps>100||rir<0||rir>20||nextKg<0||nextKg>1000)throw Error('Controlla i valori inseriti.');
- return {kg,reps,rir,nextKg};
+ if(parts.length<4||parts.length>13||(parts.length-1)%3!==0||parts.some(v=>!/^\d+(?:\.\d+)?$/.test(v)))throw Error('Formato: kg totali; ripetizioni; RIR (per ciascuna serie); kg prossime serie.');
+ const values=parts.map(Number),nextKg=values.pop(),entries=[];
+ for(let i=0;i<values.length;i+=3){
+  const [kg,reps,rir]=values.slice(i,i+3);
+  if(kg<=0||kg>1000||!Number.isInteger(reps)||reps<1||reps>100||rir<0||rir>20)throw Error('Controlla i valori delle serie.');
+  entries.push({kg,reps,rir});
+ }
+ if(nextKg<0||nextKg>1000)throw Error('Controlla il carico delle prossime serie.');
+ return {...entries[0],entries,nextKg};
 }
 function smithExercise(s){return s.exercises.find(e=>e.name==='Dead Stop Bench Press al multipower'||e.name==='Dead Stop Bench Press');}
-function applySmithEntry(s,data,replaceActual=false){
+function smithConflicts(s,data){
  const e=smithExercise(s);if(!e)throw Error('Esercizio non trovato nella sessione.');
- const work=e.sets.filter(x=>x.kind==='work'),first=work[0];if(!first)throw Error('Nessuna serie allenante.');
- if(first.status==='done'&&(first.kg!==data.kg||first.reps!==data.reps||first.rir!==data.rir)&&!replaceActual)throw Error('La prima serie ha già valori effettivi differenti.');
- const priorDone=first.status==='done';
+ const work=e.sets.filter(x=>x.kind==='work'),entries=data.entries??[{kg:data.kg,reps:data.reps,rir:data.rir}];
+ if(work.length<entries.length)throw Error('La scheda non contiene abbastanza serie allenanti.');
+ return entries.map((v,i)=>({v,i,x:work[i]})).filter(({v,x})=>x.status==='done'&&(x.kg!==v.kg||x.reps!==v.reps||x.rir!==v.rir)).map(({i})=>i+1);
+}
+function applySmithEntry(s,data,replaceActual=false){
+ const e=smithExercise(s),conflicts=smithConflicts(s,data);
+ if(conflicts.length&&!replaceActual)throw Error('Valori effettivi differenti nelle serie '+conflicts.join(', ')+'.');
+ const entries=data.entries??[{kg:data.kg,reps:data.reps,rir:data.rir}];
+ const work=e.sets.filter(x=>x.kind==='work'),first=work[0],priorDone=first.status==='done';
  e.name='Dead Stop Bench Press al multipower';e.group='Petto';e.step=5;
- if(!e.note.includes('dischi totali')&&!e.note.includes('dischi totali,')&&!e.note.includes('peso dei dischi'))e.note=(e.note?e.note+' — ':'')+'Multipower: dischi totali, escluso carrello. Fermi simmetrici e adeguati; pausa 2 s, spinta esplosiva.';
- Object.assign(first,{kg:data.kg,reps:data.reps,rir:data.rir,status:'done'});
- if(!priorDone)first.actual=null;
- // Only update uncompleted planned sets; keep manually entered data intact.
- for(const x of work.slice(1)){
+ if(!e.note.includes('dischi totali')&&!e.note.includes('peso dei dischi'))e.note=(e.note?e.note+' — ':'')+'Multipower: dischi totali, escluso carrello. Fermi simmetrici e adeguati; pausa 2 s, spinta esplosiva.';
+ for(let i=0;i<entries.length;i++){
+  const x=work[i],v=entries[i],already=x.status==='done';
+  Object.assign(x,{kg:v.kg,reps:v.reps,rir:v.rir,status:'done'});
+  if(!already)x.actual=null;
+ }
+ // If a recovery attached to an earlier imported set is still running, close it
+ // without assigning a fabricated recovery duration. Never touch another exercise's timer.
+ if(entries.length>1&&work.slice(0,entries.length-1).some(x=>x.id===s.timer?.setId))s.timer=null;
+ for(const x of work.slice(entries.length)){
   if(x.status!=='pending'||x.actual!=null||s.timer?.setId===x.id)continue;
   const untouched=(x.kg===''||x.kg===x.targetKg)&&x.rir===''&&(x.reps===''||x.reps===x.targetReps);
   x.targetKg=data.nextKg;if(untouched)x.kg=data.nextKg;
  }
- return {exercise:e,first,alreadyRecorded:priorDone};
+ return {exercise:e,first,alreadyRecorded:priorDone,recorded:entries.length};
 }
 const isNum=(v)=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
 const isDone=x=>x?.status==='done'&&isNum(x.kg)&&Number.isInteger(x.reps)&&x.reps>0&&(isNum(x.rir)||x.kind==='warmup'&&x.rir==='');
@@ -238,5 +254,5 @@ function report(s){
  for(let e of s.exercises){if(!e.sets.some(isDone))continue;rows.push('\n'+e.name+' ('+e.group+')');e.sets.forEach((x,i)=>rows.push('S'+(i+1)+(x.kind==='warmup'?' [Avvicinamento]':'')+': '+(isDone(x)?`${x.kg} kg × ${x.reps} | RIR ${x.rir===''?'non rilevato':x.rir} | Recupero indicato ${x.rest}s${x.actual!=null?' | Recupero misurato '+x.actual+'s':''}`:x.status==='skip'?'Non eseguita':'Non confermata')));if(e.note)rows.push('Note: '+e.note);}
  if(s.note)rows.push('\nNote sessione: '+s.note);return rows.join('\n');
 }
-return {categories,library,normalize,clone,localDate,uid,classify,lookup,emptySet,newExercise,newSession,chestPreset,refreshChestDraft,parseSmithEntry,smithExercise,applySmithEntry,doneCount,totalCount,workingCount,workSets,isDone,groupsFor,titleFor,validSession,validDb,freshDb,migrate,migrateSession,finalize,repeat,suggestion,progress,report,hasData,latest};
+return {categories,library,normalize,clone,localDate,uid,classify,lookup,emptySet,newExercise,newSession,chestPreset,refreshChestDraft,parseSmithEntry,smithExercise,smithConflicts,applySmithEntry,doneCount,totalCount,workingCount,workSets,isDone,groupsFor,titleFor,validSession,validDb,freshDb,migrate,migrateSession,finalize,repeat,suggestion,progress,report,hasData,latest};
 })();
