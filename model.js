@@ -54,7 +54,7 @@ function newExercise(name,custom=[],group){
 function newSession(){return {id:uid(),date:localDate(),startedAt:Date.now(),finishedAt:null,title:'',note:'',timer:null,exercises:[]};}
 // Optional workout preset; nothing is counted until the user completes each set.
 function chestPreset(){
- const s=newSession();s.preset='chest-strength';s.presetVersion=2;s.title='Petto · Strength & Power';
+ const s=newSession();s.preset='chest-strength';s.presetVersion=3;s.title='Petto · Strength & Power';
  s.note='Carichi indicativi, non obbligatori: non aumentare se il RIR è inferiore al target o la tecnica peggiora. Panca e Pin Press: peso totale; manubri: per manubrio; cavi: per lato. I kg dei macchinari non sono direttamente confrontabili.';
  const make=(name,note,warm,work)=>{
   let e=newExercise(name,[],'Petto');e.note=note;
@@ -63,17 +63,17 @@ function chestPreset(){
   return e;
  };
  s.exercises=[
- make('Panca piana','Bilanciere incluso. Discesa controllata, risalita con massima intenzione esplosiva. Parti da 85 kg solo se l’avvicinamento è fluido. Passa a 87,5 kg dalla S3 soltanto con RIR e tecnica adeguati. Se S1 è RIR 2 o meno, riduci a 82,5–80 kg. Usa spotter o fermi.',[[20,10,60],[40,6,60],[60,4,90],[72.5,2,120],[80,1,180]],[[85,3,3,240],[85,3,3,240],[87.5,3,2,240],[87.5,3,2,240]]),
+ make('Panca piana','Bilanciere incluso. Discesa controllata, risalita con massima intenzione esplosiva. Parti da 85 kg solo se l’avvicinamento è fluido. Passa a 87,5 kg dalla S3 soltanto con RIR e tecnica adeguati. Se S1 è RIR 2 o meno, riduci a 82,5–80 kg. Usa spotter o fermi.',[[60,4,90],[70,2,120],[80,1,180]],[[85,3,3,240],[85,3,3,240],[87.5,3,2,240],[87.5,3,2,240]]),
  make('Dead Stop Bench Press','Partenza dai fermi, circa 2–5 cm sopra il petto se stabile. Pausa 2 s sui pin, spinta esplosiva. Utilizza fermi di sicurezza adeguati e, se possibile, assistenza. Carico indicativo: prova 60 kg solo se stabile ed esplosivo; in caso contrario resta a 55 kg. Passa a 62,5 soltanto se mantieni il RIR target.',[[30,5,60],[45,3,120]],[[60,3,4,180],[60,3,4,180],[62.5,3,3,180],[62.5,3,3,180]]),
  make('Distensioni inclinate con manubri','Kg per singolo manubrio. Panca 15–30°, eccentrica 2–3 s. Adatta il carico alla fatica.',[[14,6,90]],[[20,6,3,180],[22,6,2,180],[22,6,2,180]]),
  make('Croci ai cavi','Kg per lato. Allungamento controllato, nessun cedimento; adatta il peso alla macchina.',[],[[7.5,10,3,90],[10,10,2,90],[10,10,1,90]])
  ];
  return s;
 }
-// Update untouched pending entries only; never rewrite completed/skipped sets, custom values or history.
+// Update planned sets without rewriting completed/skipped sets, custom values or history.
 function refreshChestDraft(s){
  if(s.preset!=='chest-strength')return false;
- let changed=(s.presetVersion??1)<2;
+ let changed=(s.presetVersion??1)<3;
  const oldRows={"Panca piana":[["warmup",20,10,"",60],["warmup",40,6,"",60],["warmup",55,4,"",90],["warmup",65,2,"",120],["warmup",70,1,"",180],["work",77.5,3,3,240],["work",80,3,3,240],["work",80,3,2,240],["work",80,3,2,240]],"Dead Stop Bench Press":[["warmup",30,5,"",60],["warmup",45,3,"",120],["work",55,3,4,180],["work",55,3,4,180],["work",60,3,3,180],["work",60,3,3,180]]};
  const oldNotes={"Panca piana":"Bilanciere incluso. Discesa controllata, risalita con massima intenzione esplosiva. S4: 80 kg; 82,5 solo se RIR e tecnica lo consentono. Se S1 è già RIR 2, non aumentare.","Dead Stop Bench Press":"Partenza dai fermi, circa 2–5 cm sopra il petto se stabile. Pausa 2 s sui pin, spinta esplosiva. Utilizza fermi di sicurezza adeguati e, se possibile, assistenza. Carico indicativo."};
  const preset=chestPreset();
@@ -81,9 +81,25 @@ function refreshChestDraft(s){
   const before=oldRows[e.name],after=preset.exercises.find(v=>v.name===e.name);
   if(!before||!after)continue;
   if(e.note===oldNotes[e.name]){e.note=after.note;changed=true;}
+  if(e.name==='Panca piana'&&(s.presetVersion??1)<3){
+   // Recognize both earlier five-warmup layouts by their planned values, not by row position.
+   const obsolete=[[20,10,60],[40,6,60]];
+   const pristine=x=>x.status==='pending'&&x.actual==null&&x.rir===''&&x.kg===x.targetKg&&x.reps===x.targetReps&&s.timer?.setId!==x.id;
+   const matches=(x,k,r,t)=>x.kind==='warmup'&&x.targetKg===k&&x.targetReps===r&&x.targetRir===''&&x.rest===t;
+   e.sets=e.sets.filter(x=>{const remove=pristine(x)&&obsolete.some(([k,r,t])=>matches(x,k,r,t));if(remove)changed=true;return !remove;});
+   const replacements=[[55,4,60],[65,2,70],[72.5,2,70],[70,1,80]];
+   for(const x of e.sets){
+    if(x.kind!=='warmup'||x.status!=='pending'||x.actual!=null||s.timer?.setId===x.id)continue;
+    const row=replacements.find(([kg,reps])=>x.targetKg===kg&&x.targetReps===reps&&x.targetRir==='');
+    if(!row)continue;
+    if(pristine(x))x.kg=row[2];
+    x.targetKg=row[2];changed=true;
+   }
+  }
   const seen={warmup:0,work:0};
   for(const x of e.sets){
    const ordinal=seen[x.kind]++;
+   if(e.name==='Panca piana'&&x.kind==='warmup')continue;
    const old=before.filter(v=>v[0]===x.kind)[ordinal];
    const next=after.sets.filter(v=>v.kind===x.kind)[ordinal];
    if(!old||!next||x.status!=='pending'||x.actual!=null||x.targetKg!==old[1]||x.targetReps!==old[2]||x.targetRir!==old[3]||x.targetKg===next.targetKg)continue;
@@ -92,7 +108,7 @@ function refreshChestDraft(s){
    x.targetKg=next.targetKg;changed=true;
   }
  }
- s.presetVersion=2;
+ s.presetVersion=3;
  return changed;
 }
 const isNum=(v)=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
