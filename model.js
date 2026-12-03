@@ -72,25 +72,28 @@ function chestPreset(){
 }
 // Update untouched pending entries only; never rewrite completed/skipped sets, custom values or history.
 function refreshChestDraft(s){
- if(s.preset!=='chest-strength'||(s.presetVersion??1)>=2)return false;
+ if(s.preset!=='chest-strength')return false;
+ let changed=(s.presetVersion??1)<2;
  const oldRows={"Panca piana":[["warmup",20,10,"",60],["warmup",40,6,"",60],["warmup",55,4,"",90],["warmup",65,2,"",120],["warmup",70,1,"",180],["work",77.5,3,3,240],["work",80,3,3,240],["work",80,3,2,240],["work",80,3,2,240]],"Dead Stop Bench Press":[["warmup",30,5,"",60],["warmup",45,3,"",120],["work",55,3,4,180],["work",55,3,4,180],["work",60,3,3,180],["work",60,3,3,180]]};
  const oldNotes={"Panca piana":"Bilanciere incluso. Discesa controllata, risalita con massima intenzione esplosiva. S4: 80 kg; 82,5 solo se RIR e tecnica lo consentono. Se S1 è già RIR 2, non aumentare.","Dead Stop Bench Press":"Partenza dai fermi, circa 2–5 cm sopra il petto se stabile. Pausa 2 s sui pin, spinta esplosiva. Utilizza fermi di sicurezza adeguati e, se possibile, assistenza. Carico indicativo."};
  const preset=chestPreset();
  for(const e of s.exercises){
   const before=oldRows[e.name],after=preset.exercises.find(v=>v.name===e.name);
   if(!before||!after)continue;
-  if(e.note===oldNotes[e.name])e.note=after.note;
+  if(e.note===oldNotes[e.name]){e.note=after.note;changed=true;}
   const seen={warmup:0,work:0};
   for(const x of e.sets){
    const ordinal=seen[x.kind]++;
    const old=before.filter(v=>v[0]===x.kind)[ordinal];
    const next=after.sets.filter(v=>v.kind===x.kind)[ordinal];
-   if(!old||!next||x.status!=='pending'||x.actual!=null||x.rir!==''||x.targetKg!==old[1]||x.targetReps!==old[2]||x.targetRir!==old[3]||x.rest!==old[4]||x.kg!==old[1]||x.reps!==old[2])continue;
-   x.targetKg=next.targetKg;x.kg=next.kg;
+   if(!old||!next||x.status!=='pending'||x.actual!=null||x.targetKg!==old[1]||x.targetReps!==old[2]||x.targetRir!==old[3]||x.targetKg===next.targetKg)continue;
+   // Change the plan even if an actual field was edited. Replace the proposed input only if still pristine.
+   if(x.kg===old[1]&&x.reps===old[2]&&x.rir==='')x.kg=next.kg;
+   x.targetKg=next.targetKg;changed=true;
   }
  }
  s.presetVersion=2;
- return true;
+ return changed;
 }
 const isNum=(v)=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
 const isDone=x=>x?.status==='done'&&isNum(x.kg)&&Number.isInteger(x.reps)&&x.reps>0&&(isNum(x.rir)||x.kind==='warmup'&&x.rir==='');

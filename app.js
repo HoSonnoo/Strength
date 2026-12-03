@@ -3,6 +3,7 @@
 'use strict';
 const M=StrengthModel,$=id=>document.getElementById(id);
 const KEY='strength-tracker-free-v3',OLD='strength-tracker-pwa-1';
+const APP_VERSION='2.3';
 let db=M.freshDb(),blocked=false,persist=true;
 try{
  let raw=localStorage.getItem(KEY);
@@ -49,7 +50,7 @@ function renderHome(){
  <div class="stat-grid two"><div class="card stat"><span>Ultimi 7 giorni</span><strong>${week.sessionCount}</strong><small>allenamenti</small></div><div class="card stat"><span>Serie allenanti</span><strong>${week.totalSets}</strong><small>ultimi 7 giorni</small></div></div>
  ${a?draftCard(a):`<div class="card hero"><span class="kicker">ALLENAMENTO LIBERO</span><h2>Inizia quando vuoi.</h2><p class="muted">Aggiungi gli esercizi, registra le serie. I gruppi muscolari verranno riconosciuti automaticamente.</p>${action('new',icon('plus')+' Inizia allenamento','primary wide')}</div>`}
  ${a?action('new',icon('plus')+' Nuovo allenamento','secondary wide'):''}
- <div class="card hero"><span class="kicker">SCHEDA PRONTA</span><h2>Petto · Strength &amp; Power</h2><p class="muted">4 esercizi · 14 serie allenanti + 8 avvicinamenti. Carichi indicativi e timer già impostati.</p>${action('chest-preset',icon('workout')+' Apri scheda petto','primary wide')}</div>
+ <div class="card hero"><span class="kicker">SCHEDA AGGIORNATA</span><h2>Petto · Strength &amp; Power</h2><p class="muted">4 esercizi · 14 serie allenanti + 8 avvicinamenti.</p><p style="margin-top:8px;font-weight:650">Panca: 85 / 85 / 87,5 / 87,5 kg</p><p class="muted">Pin Press: 60 / 60 / 62,5 / 62,5 kg</p>${action('chest-preset',icon('workout')+' Apri scheda petto','primary wide')}${db.drafts.some(x=>x.preset==='chest-strength')?action('chest-new','Crea nuova scheda aggiornata','secondary wide','style="margin-top:8px"'):''}</div>
  ${others.length?'<h2 class="section-title">Altre sessioni in corso</h2>'+others.map(draftCard).join(''):''}
  <div class="row section-title"><h2>Ultima sessione</h2>${action('go-history','Vedi tutto','quiet small')}</div>
  ${last?historyCard(last)+action('repeat','Ripeti questa scheda','secondary wide',`data-id="${escape(last.id)}"`):'<div class="empty">Nessun allenamento concluso. Il tuo storico inizierà qui.</div>'}
@@ -128,7 +129,7 @@ function openWorkout(s){
 function newWorkout(from){
  let s=from?M.repeat(from):M.newSession();db.drafts.push(s);openWorkout(s);
 }
-function openChestPreset(){let s=db.drafts.find(x=>x.preset==='chest-strength');if(!s){s=M.chestPreset();db.drafts.push(s);}openWorkout(s);}
+function openChestPreset(forceNew=false){let s=forceNew?null:(active()?.preset==='chest-strength'?active():db.drafts.filter(x=>x.preset==='chest-strength').at(-1));if(!s){s=M.chestPreset();db.drafts.push(s);}openWorkout(s);}
 function finishWorkout(){
  const s=active();if(!s||!count(s))return;
  let n=count(s),t=total(s);
@@ -252,6 +253,8 @@ document.addEventListener('click',ev=>{
  let b=ev.target.closest('[data-action]');if(!b||b.disabled)return;let a=b.dataset.action,s=active(),e=s?.exercises.find(x=>x.id===b.dataset.e),x=e?.sets.find(x=>x.id===b.dataset.set),id=b.dataset.id;
  if(a==='new'){newWorkout();return;}
  if(a==='chest-preset'){openChestPreset();return;}
+ if(a==='chest-new'){if(confirm('Aprire una nuova scheda con i carichi aggiornati? La sessione precedente resta salvata tra le bozze.'))openChestPreset(true);return;}
+ if(a==='refresh-app'){refreshApp();return;}
  if(a==='resume'){openWorkout(db.drafts.find(x=>x.id===id));return;}
  if(a==='discard'){if(confirm('Eliminare questa sessione in corso?')){db.drafts=db.drafts.filter(x=>x.id!==id);if(db.activeId===id)db.activeId=db.drafts.at(-1)?.id??null;save();renderViews();}return;}
  if(a==='go-history'){setTab('history');return;}
@@ -302,7 +305,28 @@ $('searchExercise').addEventListener('input',renderPicker);
 $('backupFile').addEventListener('change',async()=>{await importBackup($('backupFile').files[0]);$('backupFile').value='';});
 document.addEventListener('change',ev=>{let t=ev.target;if(t.id==='historyFilter'){filterHistory=t.value;renderHistory();}if(t.id==='progressFilter'){filterProgress=t.value;progressExercise='';renderProgress();}if(t.id==='exerciseFilter'){progressExercise=t.value;renderProgress();}});
 $('workoutDialog').addEventListener('close',()=>{save();renderViews();});
-document.addEventListener('visibilitychange',tick);
+let lastVersionCheck=0;
+function refreshApp(){
+ if(!save()){notice('Esporta un backup prima di ricaricare: il salvataggio locale non è disponibile.');return;}
+ const url=new URL('./',location.href);url.searchParams.set('update',Date.now().toString());
+ if('serviceWorker' in navigator){navigator.serviceWorker.getRegistration().then(r=>r?.update()).catch(()=>{});}
+ location.replace(url.href);
+}
+async function checkVersion(){
+ if(document.hidden||Date.now()-lastVersionCheck<30000||!navigator.onLine)return;
+ lastVersionCheck=Date.now();
+ try{
+  const url=new URL('./index.html',location.href);url.searchParams.set('version-check',Date.now().toString());
+  const r=await fetch(url.href,{cache:'no-store'});if(!r.ok)return;
+  const html=await r.text();const m=html.match(/<span class="version">([0-9.]+)<\/span>/);
+  if(m&&m[1]!==APP_VERSION){
+    $('appUpdate').hidden=false;$('appUpdateMessage').textContent='È disponibile la versione '+m[1]+'. Aggiorna senza perdere lo storico.';
+  }
+ }catch(e){/* Offline: continue using the installed version. */}
+}
+document.addEventListener('visibilitychange',()=>{tick();if(!document.hidden)checkVersion();});
+window.addEventListener('pageshow',checkVersion);window.addEventListener('online',checkVersion);
 save();setTab('home');setInterval(tick,250);
-if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
+if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+checkVersion();
 })();

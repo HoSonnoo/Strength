@@ -1,1 +1,23 @@
-const CACHE='strength-tracker-v6-chest';const ASSETS=['./','./index.html','./style.css','./model.js?v=2.2','./app.js?v=2.2','./manifest.webmanifest','./icon-192.png','./icon-512.png'];self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE&&k.startsWith('strength-tracker-')).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin)return;e.respondWith((async()=>{try{let response=await fetch(e.request);if(response.ok){let cache=await caches.open(CACHE);await cache.put(e.request,response.clone());}return response;}catch(err){return (await caches.match(e.request))||(e.request.mode==='navigate'?await caches.match('./index.html'):null)||Response.error();}})());});
+const CACHE='strength-tracker-v7-update';
+const ASSETS=['./','./index.html','./style.css','./model.js?v=2.3','./app.js?v=2.3','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const INDEX=new URL('./index.html',self.registration.scope).href;
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(a=>new Request(new URL(a,self.registration.scope).href,{cache:'reload'})))).then(()=>self.skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE&&k.startsWith('strength-tracker-')).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{
+ const url=new URL(e.request.url);
+ if(e.request.method!=='GET'||url.origin!==self.location.origin||!url.href.startsWith(self.registration.scope))return;
+ e.respondWith((async()=>{
+  const cache=await caches.open(CACHE),navigation=e.request.mode==='navigate',isVersionCheck=url.searchParams.has('version-check');
+  try{
+   const response=await fetch(e.request,{cache:'no-store'});
+   if(response.ok&&!isVersionCheck){
+    if(navigation)await cache.put(INDEX,response.clone());
+    else if(ASSETS.some(a=>new URL(a,self.registration.scope).href===url.href))await cache.put(e.request,response.clone());
+   }
+   return response;
+  }catch(err){
+   if(isVersionCheck)return Response.error();
+   return (navigation?await cache.match(INDEX):await cache.match(e.request))||Response.error();
+  }
+ })());
+});
