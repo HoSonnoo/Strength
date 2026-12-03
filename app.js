@@ -9,6 +9,7 @@ try{
  if(raw){let v=JSON.parse(raw);if(!M.validDb(v))throw Error('invalid');db=v;}
  else{let old=localStorage.getItem(OLD);if(old)db=M.migrate(JSON.parse(old));}
 }catch(e){persist=false;blocked=true;}
+if(!blocked)db.drafts.forEach(s=>M.refreshChestDraft(s));
 const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>new Intl.NumberFormat('it-IT',{maximumFractionDigits:2}).format(n);
 const date=d=>d?.split('-').reverse().join('/')||'';
@@ -121,7 +122,7 @@ function renderSet(s,e,x,j,next){
  </div>`;
 }
 function openWorkout(s){
- if(!s)return;db.activeId=s.id;collapsed=new Set(s.exercises.filter(e=>e.sets.every(x=>x.status!=='pending')).map(e=>e.id));save();renderSession();renderViews();
+ if(!s)return;M.refreshChestDraft(s);db.activeId=s.id;collapsed=new Set(s.exercises.filter(e=>e.sets.every(x=>x.status!=='pending')).map(e=>e.id));save();renderSession();renderViews();
  if(!$('workoutDialog').open)$('workoutDialog').showModal();
 }
 function newWorkout(from){
