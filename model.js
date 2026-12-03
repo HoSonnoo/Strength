@@ -15,7 +15,7 @@ cat('RDL multipower con carrelli','Gambe',8,[3,2,2],150,2.5,'Eccentrica controll
 cat('Leg Curl','Gambe',8,[2,2,1],120,5),cat('Leg Extension','Gambe',10,[3,2,2],120,5),cat('Hip Thrust','Gambe',8,[3,2,2],150,5),cat('Squat al multipower','Gambe',6,[3,2,2],180),cat('Pause Squat','Gambe',4,[3,2,2],180),cat('Hack Squat','Gambe',8,[3,2,2],180),cat('Leg Press 45°','Gambe',8,[3,2,2],180,10),cat('RDL bilanciere','Gambe',8,[3,2,2],150),cat('RDL B-stance','Gambe',8,[3,2,2],120),cat('Affondi bulgari','Gambe'),cat('Abductor machine','Gambe',12,[3,2,2],90,5),cat('Adductor machine','Gambe',12,[3,2,2],90,5),cat('Slanci al cavo','Gambe',12,[3,2,2],90),cat('Calf raise','Polpacci',12,[3,2,2],90,5),
 cat('Lat machine presa larga','Schiena',8,[3,2,2],150),cat('Pulley singolo','Schiena',8,[3,2,2],120),cat('Pullover al cavo con corda','Schiena',10,[2,2,1],90),cat('Rematore bilanciere','Schiena',8,[3,2,2],150),cat('Chest supported row','Schiena',8,[3,2,2],120),cat('Lat machine presa stretta','Schiena',8,[3,2,2],150),cat('Trazioni','Schiena',6,[3,2,2],150),cat('Stacco da terra','Schiena',5,[3,2,2],180),
 cat('Curl bilanciere EZ','Bicipiti',8,[3,2,1],120),cat('Curl manubri panca 45°','Bicipiti',8,[2,2,1],90),cat('Hammer curl','Bicipiti',10,[3,2,2],90),cat('Curl al cavo','Bicipiti',10,[3,2,2],90),
-cat('Panca piana','Petto',6,[3,2,2],180),cat('Distensioni su panca inclinata','Petto',8,[3,2,2],150),cat('Croci ai cavi','Petto',12,[2,2,1],90),cat('Chest press','Petto',8,[3,2,2],150),cat('Pec deck','Petto',12,[3,2,2],90),cat('Push-up','Petto',10,[3,2,2],90),
+cat('Panca piana','Petto',6,[3,2,2],180),cat('Dead Stop Bench Press','Petto',3,[4,4,3,3],180),cat('Distensioni inclinate con manubri','Petto',6,[3,2,2],180,2),cat('Distensioni su panca inclinata','Petto',8,[3,2,2],150),cat('Croci ai cavi','Petto',12,[2,2,1],90),cat('Chest press','Petto',8,[3,2,2],150),cat('Pec deck','Petto',12,[3,2,2],90),cat('Push-up','Petto',10,[3,2,2],90),
 cat('Shoulder press manubri','Spalle',6,[3,2,2],180),cat('Alzate laterali','Spalle',12,[2,2,1],90),cat('Reverse pec deck','Spalle',12,[2,2,1],90),cat('Alzate laterali al cavo','Spalle',12,[3,2,2],90),cat('Alzate frontali','Spalle',12,[3,2,2],90),cat('Military press','Spalle',6,[3,2,2],150),cat('Face pull','Spalle',12,[3,2,2],90),
 cat('Estensioni tricipiti al cavo','Tricipiti',10,[3,2,1],90),cat('Pushdown','Tricipiti',10,[3,2,2],90),cat('French press','Tricipiti',10,[3,2,2],90),
 cat('Crunch al cavo','Addome',12,[3,2,2],90),cat('Reverse crunch','Addome',12,[3,2,2],90,1),cat('Crunch','Addome',12,[3,2,2],90,1),cat('Leg raise','Addome',12,[3,2,2],90,1)
@@ -52,8 +52,26 @@ function newExercise(name,custom=[],group){
  let e=lookup(name,custom);return {id:uid(),name:e.name,group:group||e.group,note:e.note||'',step:e.step??2.5,sets:e.rir.map((_,i)=>emptySet(e,i))};
 }
 function newSession(){return {id:uid(),date:localDate(),startedAt:Date.now(),finishedAt:null,title:'',note:'',timer:null,exercises:[]};}
+// Optional workout preset; nothing is counted until the user completes each set.
+function chestPreset(){
+ const s=newSession();s.preset='chest-strength';s.title='Petto · Strength & Power';
+ s.note='Carichi indicativi, non obbligatori: non aumentare se il RIR è inferiore al target o la tecnica peggiora. Panca e Pin Press: peso totale; manubri: per manubrio; cavi: per lato. I kg dei macchinari non sono direttamente confrontabili.';
+ const make=(name,note,warm,work)=>{
+  let e=newExercise(name,[],'Petto');e.note=note;
+  e.sets=[...warm.map(([kg,reps,rest])=>({...emptySet({reps,rest},0,'warmup'),targetKg:kg,targetReps:reps,targetRir:'',kg,reps,rir:''})),
+  ...work.map(([kg,reps,rir,rest])=>({...emptySet({reps,rir:[rir],rest},0,'work'),targetKg:kg,targetReps:reps,targetRir:rir,kg,reps,rir:''}))];
+  return e;
+ };
+ s.exercises=[
+ make('Panca piana','Bilanciere incluso. Discesa controllata, risalita con massima intenzione esplosiva. S4: 80 kg; 82,5 solo se RIR e tecnica lo consentono. Se S1 è già RIR 2, non aumentare.',[[20,10,60],[40,6,60],[55,4,90],[65,2,120],[70,1,180]],[[77.5,3,3,240],[80,3,3,240],[80,3,2,240],[80,3,2,240]]),
+ make('Dead Stop Bench Press','Partenza dai fermi, circa 2–5 cm sopra il petto se stabile. Pausa 2 s sui pin, spinta esplosiva. Utilizza fermi di sicurezza adeguati e, se possibile, assistenza. Carico indicativo.',[[30,5,60],[45,3,120]],[[55,3,4,180],[55,3,4,180],[60,3,3,180],[60,3,3,180]]),
+ make('Distensioni inclinate con manubri','Kg per singolo manubrio. Panca 15–30°, eccentrica 2–3 s. Adatta il carico alla fatica.',[[14,6,90]],[[20,6,3,180],[22,6,2,180],[22,6,2,180]]),
+ make('Croci ai cavi','Kg per lato. Allungamento controllato, nessun cedimento; adatta il peso alla macchina.',[],[[7.5,10,3,90],[10,10,2,90],[10,10,1,90]])
+ ];
+ return s;
+}
 const isNum=(v)=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
-const isDone=x=>x?.status==='done'&&isNum(x.kg)&&Number.isInteger(x.reps)&&x.reps>0&&isNum(x.rir);
+const isDone=x=>x?.status==='done'&&isNum(x.kg)&&Number.isInteger(x.reps)&&x.reps>0&&(isNum(x.rir)||x.kind==='warmup'&&x.rir==='');
 const workSets=e=>e.sets.filter(x=>x.kind!=='warmup'&&isDone(x));
 const doneCount=s=>s.exercises.reduce((n,e)=>n+e.sets.filter(isDone).length,0);
 const totalCount=s=>s.exercises.reduce((n,e)=>n+e.sets.length,0);
@@ -69,7 +87,7 @@ function validTimer(t,s){
  return t==null||t&&isNum(t.start)&&isNum(t.end)&&t.end>=t.start&&(!t.setId||s.exercises.some(e=>e.sets.some(x=>x.id===t.setId)));
 }
 function validSet(x){
- return x&&typeof x.id==='string'&&['work','warmup'].includes(x.kind)&&['pending','done','skip'].includes(x.status)&&['kg','reps','rir','rest','targetReps','targetRir'].every(k=>x[k]===''||isNum(x[k]))&&(x.actual==null||isNum(x.actual))&&(x.status!=='done'||isDone(x));
+ return x&&(x.targetKg==null||isNum(x.targetKg))&&typeof x.id==='string'&&['work','warmup'].includes(x.kind)&&['pending','done','skip'].includes(x.status)&&['kg','reps','rir','rest','targetReps','targetRir'].every(k=>x[k]===''||isNum(x[k]))&&(x.actual==null||isNum(x.actual))&&(x.status!=='done'||isDone(x));
 }
 function validSession(s){
  return s&&typeof s.id==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s.date)&&typeof s.title==='string'&&typeof s.note==='string'&&Array.isArray(s.exercises)&&s.exercises.every(e=>e&&typeof e.id==='string'&&typeof e.name==='string'&&!!e.name.trim()&&categories.includes(e.group)&&typeof e.note==='string'&&isNum(e.step)&&Array.isArray(e.sets)&&e.sets.every(validSet))&&validTimer(s.timer,s);
@@ -108,7 +126,7 @@ function finalize(s){
  return h;
 }
 function repeat(s){
- let out=newSession();out.title=s.title;out.exercises=s.exercises.map(e=>({...clone(e),id:uid(),sets:e.sets.map(x=>({...emptySet({reps:x.targetReps,rir:[x.targetRir],rest:x.rest},0,x.kind),targetReps:isDone(x)?x.reps:x.targetReps,targetRir:x.targetRir}))}));return out;
+ let out=newSession();out.title=s.title;out.exercises=s.exercises.map(e=>({...clone(e),id:uid(),sets:e.sets.map(x=>({...emptySet({reps:x.targetReps,rir:[x.targetRir],rest:x.rest},0,x.kind),targetReps:isDone(x)?x.reps:x.targetReps,targetRir:x.targetRir,...(x.targetKg!=null?{targetKg:x.targetKg}:{})}))}));return out;
 }
 function latest(history,name,excludeId){
  let n=normalize(name);return history.filter(s=>s.id!==excludeId).slice().sort((a,b)=>b.date.localeCompare(a.date)||(b.finishedAt||0)-(a.finishedAt||0)).map(s=>({session:s,exercises:s.exercises.filter(e=>normalize(e.name)===n)})).filter(x=>x.exercises.some(e=>workSets(e).length));
@@ -146,8 +164,8 @@ function progress(history,group='all',days=0,now=new Date()){
 }
 function report(s){
  let rows=['Salva questo allenamento nel mio storico con i seguenti dati effettivi:',titleFor(s)+' — '+s.date,'Gruppi: '+(groupsFor(s).map(x=>x.group).join(', ')||'non classificati'),'Serie allenanti: '+workingCount(s)+' · Serie effettive incl. riscaldamento: '+doneCount(s)];
- for(let e of s.exercises){if(!e.sets.some(isDone))continue;rows.push('\n'+e.name+' ('+e.group+')');e.sets.forEach((x,i)=>rows.push('S'+(i+1)+(x.kind==='warmup'?' [Avvicinamento]':'')+': '+(isDone(x)?`${x.kg} kg × ${x.reps} | RIR ${x.rir} | Recupero indicato ${x.rest}s${x.actual!=null?' | Recupero misurato '+x.actual+'s':''}`:x.status==='skip'?'Non eseguita':'Non confermata')));if(e.note)rows.push('Note: '+e.note);}
+ for(let e of s.exercises){if(!e.sets.some(isDone))continue;rows.push('\n'+e.name+' ('+e.group+')');e.sets.forEach((x,i)=>rows.push('S'+(i+1)+(x.kind==='warmup'?' [Avvicinamento]':'')+': '+(isDone(x)?`${x.kg} kg × ${x.reps} | RIR ${x.rir===''?'non rilevato':x.rir} | Recupero indicato ${x.rest}s${x.actual!=null?' | Recupero misurato '+x.actual+'s':''}`:x.status==='skip'?'Non eseguita':'Non confermata')));if(e.note)rows.push('Note: '+e.note);}
  if(s.note)rows.push('\nNote sessione: '+s.note);return rows.join('\n');
 }
-return {categories,library,normalize,clone,localDate,uid,classify,lookup,emptySet,newExercise,newSession,doneCount,totalCount,workingCount,workSets,isDone,groupsFor,titleFor,validSession,validDb,freshDb,migrate,migrateSession,finalize,repeat,suggestion,progress,report,hasData,latest};
+return {categories,library,normalize,clone,localDate,uid,classify,lookup,emptySet,newExercise,newSession,chestPreset,doneCount,totalCount,workingCount,workSets,isDone,groupsFor,titleFor,validSession,validDb,freshDb,migrate,migrateSession,finalize,repeat,suggestion,progress,report,hasData,latest};
 })();

@@ -48,6 +48,7 @@ function renderHome(){
  <div class="stat-grid two"><div class="card stat"><span>Ultimi 7 giorni</span><strong>${week.sessionCount}</strong><small>allenamenti</small></div><div class="card stat"><span>Serie allenanti</span><strong>${week.totalSets}</strong><small>ultimi 7 giorni</small></div></div>
  ${a?draftCard(a):`<div class="card hero"><span class="kicker">ALLENAMENTO LIBERO</span><h2>Inizia quando vuoi.</h2><p class="muted">Aggiungi gli esercizi, registra le serie. I gruppi muscolari verranno riconosciuti automaticamente.</p>${action('new',icon('plus')+' Inizia allenamento','primary wide')}</div>`}
  ${a?action('new',icon('plus')+' Nuovo allenamento','secondary wide'):''}
+ <div class="card hero"><span class="kicker">SCHEDA PRONTA</span><h2>Petto · Strength &amp; Power</h2><p class="muted">4 esercizi · 14 serie allenanti + 8 avvicinamenti. Carichi indicativi e timer già impostati.</p>${action('chest-preset',icon('workout')+' Apri scheda petto','primary wide')}</div>
  ${others.length?'<h2 class="section-title">Altre sessioni in corso</h2>'+others.map(draftCard).join(''):''}
  <div class="row section-title"><h2>Ultima sessione</h2>${action('go-history','Vedi tutto','quiet small')}</div>
  ${last?historyCard(last)+action('repeat','Ripeti questa scheda','secondary wide',`data-id="${escape(last.id)}"`):'<div class="empty">Nessun allenamento concluso. Il tuo storico inizierà qui.</div>'}
@@ -100,7 +101,8 @@ function renderSession(){
  <button class="exercise-head" data-action="collapse" data-e="${escape(e.id)}"><div class="flex"><strong>${escape(e.name)}</strong><span class="muted">${escape(e.group)} · ${c}/${e.sets.length} serie</span></div><span class="chevron ${collapsed.has(e.id)?'':'rotated'}">${icon('arrow')}</span></button>
  ${collapsed.has(e.id)?'':`<div class="exercise-body">
  ${last.length?`<div class="last-info"><span class="kicker">ULTIMA SEDUTA · ${date(previous.session.date)}</span><span>${last.slice(0,6).map(x=>`${fmt(x.kg)} × ${x.reps} · RIR ${x.rir}`).join(' / ')}${last.length>6?' …':''}</span></div>`:''}
- <div class="set-table"><div class="set-row table-head"><span>S</span><span>Kg</span><span>Rip.</span><span>RIR</span><span>Rec(s)</span><span>✓</span></div>
+ ${s.preset==='chest-strength'&&e.note?`<p class="muted small" style="margin-bottom:10px">${escape(e.note)}</p><p class="muted tiny" style="margin-bottom:8px">Kg e ripetizioni proposti sono modificabili. Registra il RIR effettivo e conferma con ✓.</p>`:''}
+ <div class="set-table"><div class="set-row table-head"><span>S</span><span>${e.name==='Distensioni inclinate con manubri'?'Kg/man.':e.name==='Croci ai cavi'?'Kg/lato':'Kg'}</span><span>Rip.</span><span>RIR</span><span>Rec(s)</span><span>✓</span></div>
  ${e.sets.map((x,j)=>renderSet(s,e,x,j,next)).join('')}</div>
  <div class="actions add-actions">${action('add-set','+ Serie','secondary small',`data-e="${escape(e.id)}"`)}${action('add-warmup','+ Avvicinamento','quiet small',`data-e="${escape(e.id)}"`)}</div>
  <details class="exercise-options"><summary>Impostazioni esercizio</summary><label>Gruppo muscolare<select data-field="group" data-e="${escape(e.id)}">${M.categories.map(g=>`<option ${g===e.group?'selected':''}>${escape(g)}</option>`).join('')}</select></label><label>Note tecniche<input data-field="note" data-e="${escape(e.id)}" value="${escape(e.note)}" placeholder="Aggiungi una nota"></label><div class="actions">${action('move-up','↑ Sposta','secondary small',`data-e="${escape(e.id)}" ${i===0?'disabled':''}`)}${action('move-down','↓ Sposta','secondary small',`data-e="${escape(e.id)}" ${i===s.exercises.length-1?'disabled':''}`)}${action('remove-ex','Rimuovi esercizio','danger quiet small',`data-e="${escape(e.id)}"`)}</div></details>
@@ -111,8 +113,9 @@ function renderSession(){
 }
 function renderSet(s,e,x,j,next){
  let suggest=M.suggestion(s,e,x,db.history),isNext=next?.x.id===x.id,attrs=`data-e="${escape(e.id)}" data-set="${escape(x.id)}"`;
- const fields=[['kg',suggest?.kg??'—'],['reps',x.targetReps??'—'],['rir',x.targetRir??'—'],['rest','s']];
- return `<div class="set-block ${x.status} ${isNext?'next-set':''}" id="set-${escape(x.id)}"><div class="set-row"><button class="set-kind" data-action="set-menu" ${attrs} aria-label="Opzioni serie ${j+1}">${x.kind==='warmup'?'A':j+1}</button>${fields.map(([k,ph])=>`<input type="text" inputmode="${k==='kg'||k==='rir'?'decimal':'numeric'}" autocomplete="off" ${attrs} data-field="${k}" value="${escape(x[k])}" placeholder="${escape(ph)}" aria-label="${escape(e.name)} serie ${j+1} ${k}" ${x.status==='skip'?'disabled':''}>`).join('')}${action('mark',x.status==='done'?icon('check'):x.status==='skip'?'–':'○',x.status==='done'?'set-check done':'set-check',`${attrs} aria-label="${x.status==='done'?'Riapri':'Completa'} serie ${j+1}"`)}</div>
+ const fields=[['kg',x.targetKg??suggest?.kg??'—'],['reps',x.targetReps??'—'],['rir',x.targetRir===''?'—':x.targetRir??'—'],['rest','s']];
+ return `<div class="set-block ${x.status} ${isNext?'next-set':''}" id="set-${escape(x.id)}"><div class="set-row"><button class="set-kind" data-action="set-menu" ${attrs} aria-label="Opzioni serie ${j+1}">${x.kind==='warmup'?'A'+e.sets.slice(0,j+1).filter(y=>y.kind==='warmup').length:e.sets.slice(0,j+1).filter(y=>y.kind==='work').length}</button>${fields.map(([k,ph])=>`<input type="text" inputmode="${k==='kg'||k==='rir'?'decimal':'numeric'}" autocomplete="off" ${attrs} data-field="${k}" value="${escape(x[k])}" placeholder="${escape(ph)}" aria-label="${escape(e.name)} serie ${j+1} ${k}" ${x.status==='skip'?'disabled':''}>`).join('')}${action('mark',x.status==='done'?icon('check'):x.status==='skip'?'–':'○',x.status==='done'?'set-check done':'set-check',`${attrs} aria-label="${x.status==='done'?'Riapri':'Completa'} serie ${j+1}"`)}</div>
+ ${x.targetKg!=null&&x.status==='pending'?`<div class="set-help"><span>Target: ${fmt(x.targetKg)} kg × ${x.targetReps}${x.targetRir!==''?' · RIR '+x.targetRir:''}</span>${x.kind==='warmup'?'<span>Avvicinamento</span>':''}</div>`:''}
  ${isNext&&suggest?`<div class="set-help"><span>${escape(suggest.origin)}: ${fmt(suggest.source.kg)} kg × ${suggest.source.reps} · RIR ${suggest.source.rir}</span>${action('apply',fmt(suggest.kg)+' kg','suggest',attrs+' title="Applica solo il carico suggerito"')}</div>`:''}
  ${x.actual!=null?`<p class="muted tiny set-help">Recupero misurato: ${fmt(x.actual)} s</p>`:''}
  </div>`;
@@ -124,6 +127,7 @@ function openWorkout(s){
 function newWorkout(from){
  let s=from?M.repeat(from):M.newSession();db.drafts.push(s);openWorkout(s);
 }
+function openChestPreset(){let s=db.drafts.find(x=>x.preset==='chest-strength');if(!s){s=M.chestPreset();db.drafts.push(s);}openWorkout(s);}
 function finishWorkout(){
  const s=active();if(!s||!count(s))return;
  let n=count(s),t=total(s);
@@ -137,7 +141,7 @@ function finishWorkout(){
 function openHistory(id){
  let s=db.history.find(x=>x.id===id);if(!s)return;selectedHistory=id;
  $('detailTitle').textContent=M.titleFor(s);$('detailBody').innerHTML=`<div class="row"><span class="kicker">${date(s.date)}</span><span class="muted">${M.workingCount(s)} serie allenanti</span></div>${tags(s)}
- ${s.exercises.map(e=>`<div class="card"><h3>${escape(e.name)}</h3><p class="muted">${escape(e.group)}</p>${e.sets.map((x,j)=>`<div class="logged-set"><span>${x.kind==='warmup'?'A':'S'}${j+1}</span><strong>${M.isDone(x)?`${fmt(x.kg)} kg × ${x.reps}`:'Non eseguita'}</strong><span>${M.isDone(x)?`RIR ${x.rir}`:''}</span><span>${M.isDone(x)?`${x.actual!=null?x.actual:x.rest}s`+(x.actual!=null?' mis.':' prev.') :''}</span></div>`).join('')}${e.note?`<p class="muted">${escape(e.note)}</p>`:''}</div>`).join('')}
+ ${s.exercises.map(e=>`<div class="card"><h3>${escape(e.name)}</h3><p class="muted">${escape(e.group)}</p>${e.sets.map((x,j)=>`<div class="logged-set"><span>${x.kind==='warmup'?'A':'S'}${j+1}</span><strong>${M.isDone(x)?`${fmt(x.kg)} kg × ${x.reps}`:'Non eseguita'}</strong><span>${M.isDone(x)?`RIR ${x.rir===''?'—':x.rir}`:''}</span><span>${M.isDone(x)?`${x.actual!=null?x.actual:x.rest}s`+(x.actual!=null?' mis.':' prev.') :''}</span></div>`).join('')}${e.note?`<p class="muted">${escape(e.note)}</p>`:''}</div>`).join('')}
  ${s.note?`<p class="card">${escape(s.note)}</p>`:''}
  <div class="actions">${action('repeat','Ripeti scheda','primary',`data-id="${escape(id)}"`)}${action('edit-history','Modifica','secondary',`data-id="${escape(id)}"`)}</div>
  <div class="actions">${action('copy-report','Copia per ChatGPT','secondary',`data-id="${escape(id)}"`)}${action('share-report','Condividi','secondary',`data-id="${escape(id)}"`)}</div><textarea id="detailReport" readonly hidden aria-label="Riepilogo"></textarea><p class="muted small">Le sessioni sono locali. Incolla il riepilogo in ChatGPT per renderlo disponibile nella chat.</p>${action('delete-history','Elimina sessione','danger quiet small',`data-id="${escape(id)}"`)}`;
@@ -214,7 +218,7 @@ function fields(ev){
 function mark(e,x){
  let s=active();if(x.status!=='pending'){if(s.timer?.setId===x.id)stopTimer(s,false);x.status='pending';x.actual=null;}
  else{
-  let test={...x,status:'done'};if(!M.isDone(test)){notice('Inserisci kg, ripetizioni e RIR effettivi.');let first=document.querySelector(`#set-${CSS.escape(x.id)} input[aria-invalid="true"],#set-${CSS.escape(x.id)} input`);first?.focus();return;}
+  let test={...x,status:'done'};if(!M.isDone(test)){notice(x.kind==='warmup'?'Conferma kg e ripetizioni effettivi. RIR facoltativo per l’avvicinamento.':'Inserisci kg, ripetizioni e RIR effettivi.');let first=document.querySelector(`#set-${CSS.escape(x.id)} input[aria-invalid="true"],#set-${CSS.escape(x.id)} input`);first?.focus();return;}
   if(x.rest==='')x.rest=120;x.status='done';x.actual=null;if(x.rest>0)startTimer(s,x,x.rest,e.name+' · S'+(e.sets.indexOf(x)+1));else stopTimer(s,false);
  }
  save();renderSession();renderViews();
@@ -246,6 +250,7 @@ $('nav').addEventListener('click',ev=>{let b=ev.target.closest('[data-tab]');if(
 document.addEventListener('click',ev=>{
  let b=ev.target.closest('[data-action]');if(!b||b.disabled)return;let a=b.dataset.action,s=active(),e=s?.exercises.find(x=>x.id===b.dataset.e),x=e?.sets.find(x=>x.id===b.dataset.set),id=b.dataset.id;
  if(a==='new'){newWorkout();return;}
+ if(a==='chest-preset'){openChestPreset();return;}
  if(a==='resume'){openWorkout(db.drafts.find(x=>x.id===id));return;}
  if(a==='discard'){if(confirm('Eliminare questa sessione in corso?')){db.drafts=db.drafts.filter(x=>x.id!==id);if(db.activeId===id)db.activeId=db.drafts.at(-1)?.id??null;save();renderViews();}return;}
  if(a==='go-history'){setTab('history');return;}
@@ -283,7 +288,7 @@ document.addEventListener('click',ev=>{
  if(a==='mark'){mark(e,x);return;}
  if(a==='apply'){let sg=M.suggestion(s,e,x,db.history);if(sg){x.kg=sg.kg;save();renderSession();}return;}
  if(a==='set-menu'){editSetMenu(e,x);return;}
- if(a==='save-set-options'){let rep=readNumber($('targetReps').value,true),rir=readNumber($('targetRir').value);if(rep===null||rep===''||rep<1||rir===null||rir===''){notice('Controlla i valori target.');return;}x.kind=$('setKind').value;x.targetReps=rep;x.targetRir=rir;$('setDialog').close();save();renderSession();return;}
+ if(a==='save-set-options'){let rep=readNumber($('targetReps').value,true),rir=readNumber($('targetRir').value);if(rep===null||rep===''||rep<1||rir===null||(rir===''&&$('setKind').value!=='warmup')){notice('Controlla i valori target.');return;}x.kind=$('setKind').value;x.targetReps=rep;x.targetRir=rir;$('setDialog').close();save();renderSession();return;}
  if(a==='skip-set'){if(x.status==='done'&&!confirm('Segnare la serie già completata come non eseguita?'))return;if(s.timer?.setId===x.id)stopTimer(s,false);x.status=x.status==='skip'?'pending':'skip';x.actual=null;$('setDialog').close();save();renderSession();return;}
  if(a==='remove-set'){if(x.status==='done'&&!confirm('Eliminare la serie già registrata?'))return;if(s.timer?.setId===x.id)stopTimer(s,false);e.sets=e.sets.filter(y=>y!==x);$('setDialog').close();save();renderSession();}
 });
