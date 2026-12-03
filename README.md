@@ -18,3 +18,6 @@ Version 2.0 reads the previous local storage key `strength-tracker-pwa-1` and cr
 Muscle group recognition uses the exercise catalog and name rules, with manual correction; it is not an AI service. Recovery sound works only while the app is running in the foreground with browser audio support; no remote push notifications. The app does not sync across devices: export a backup before clearing site data.
 
 The interface borrows the workflow principles of Vyro (bottom navigation, exercise search, previous-session references, persistent recovery, history and progress), with a deliberately smaller feature set and no shared backend.
+
+## iPhone lock-screen timer (2.5)
+An installed web app cannot create an ActivityKit Live Activity. To use the iPhone Clock timer, create a Shortcuts shortcut named `Strength Timer`: Get Numbers from Shortcut Input, then Start Timer with that number in seconds. Use the in-app setup/test and Timer iPhone button while a rest countdown is active. The app passes only remaining seconds through the documented Shortcuts URL scheme, after saving local data. Clock timers are independent: the PWA cannot verify the start, stop them or update their duration. This feature requires user setup and a tap, and physical-device testing. No workout data is sent to a server.

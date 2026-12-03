@@ -3,7 +3,7 @@
 'use strict';
 const M=StrengthModel,$=id=>document.getElementById(id);
 const KEY='strength-tracker-free-v3',OLD='strength-tracker-pwa-1';
-const APP_VERSION='2.4';
+const APP_VERSION='2.5';
 let db=M.freshDb(),blocked=false,persist=true;
 try{
  let raw=localStorage.getItem(KEY);
@@ -54,6 +54,7 @@ function renderHome(){
  ${others.length?'<h2 class="section-title">Altre sessioni in corso</h2>'+others.map(draftCard).join(''):''}
  <div class="row section-title"><h2>Ultima sessione</h2>${action('go-history','Vedi tutto','quiet small')}</div>
  ${last?historyCard(last)+action('repeat','Ripeti questa scheda','secondary wide',`data-id="${escape(last.id)}"`):'<div class="empty">Nessun allenamento concluso. Il tuo storico inizierà qui.</div>'}
+ <details class="card settings-card" id="iosTimerSetup"><summary><strong>Timer iPhone · schermata di blocco</strong></summary><p class="muted" style="margin:10px 0">Configurazione una tantum. Il timer nativo di Orologio continua anche quando chiudi Strength o blocchi l'iPhone.</p><ol class="ios-setup-list"><li>Apri Comandi Rapidi e crea un nuovo comando chiamato <strong>Strength Timer</strong>.</li><li>Aggiungi l'azione <strong>Ottieni numeri dall'input</strong> e imposta come input <strong>Input comando rapido</strong>.</li><li>Aggiungi <strong>Avvia timer</strong>. Nel campo durata seleziona la variabile <strong>Numeri</strong> ottenuta sopra, con unità <strong>secondi</strong>.</li><li>Salva il comando e prova il pulsante qui sotto.</li></ol><div class="actions">${action('open-shortcuts','Apri Comandi Rapidi','secondary small')}${action('test-native-timer','Prova 10 secondi','secondary small')}</div><p class="muted small">Durante un recupero, tocca Timer iPhone. Il conto alla rovescia di Orologio è indipendente: annulla o modifica il timer anche in Orologio quando usi Stop o +30s nella PWA. La richiesta non conferma automaticamente l'avvio.</p></details>
  <div class="card settings-card"><div class="row"><h3>Backup e dati</h3>${icon('settings')}</div><p class="muted">I dati rimangono su questo dispositivo. Il backup ti permette di conservarli o spostarli.</p><div class="actions">${action('export','Esporta JSON')}${action('import','Importa JSON')}</div></div>`;
 }
 function groupsRecorded(){return M.categories.filter(g=>db.history.some(s=>M.groupsFor(s).some(x=>x.group===g)));}
@@ -134,6 +135,7 @@ function finishWorkout(){
  const s=active();if(!s||!count(s))return;
  let n=count(s),t=total(s);
  if(n<t&&!confirm(`Hai completato ${n}/${t} serie. Concludere e segnare le altre come non eseguite?`))return;
+ warnNativeTimer(s.timer);
  let h=M.finalize(s),i=db.history.findIndex(x=>x.id===h.id);
  if(i>=0)db.history[i]=h;else db.history.push(h);
  db.drafts=db.drafts.filter(x=>x.id!==s.id);db.activeId=db.drafts.at(-1)?.id??null;notified=null;let ok=save();
@@ -184,11 +186,34 @@ function editSetMenu(e,x){
 const fmtTime=n=>`${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;
 function prepareSound(){try{const AC=window.AudioContext||window.webkitAudioContext;if(AC){sound=sound||new AC();sound.resume().catch(()=>{});}}catch(e){}}
 function beep(){try{if(!sound||sound.state!=='running')return;let o=sound.createOscillator(),g=sound.createGain();o.frequency.value=740;g.gain.value=.08;o.connect(g);g.connect(sound.destination);o.start();o.stop(sound.currentTime+.18);}catch(e){}}
+const IOS_SHORTCUT='Strength Timer';
+function nativeTimerURL(seconds){
+ return 'shortcuts://run-shortcut?name='+encodeURIComponent(IOS_SHORTCUT)+'&input=text&text='+encodeURIComponent(String(Math.max(1,Math.ceil(seconds))));
+}
+function nativeRemaining(timer,now=Date.now()){return timer?Math.max(0,Math.ceil((timer.end-now)/1000)):0;}
+function launchNativeTimer(s,test=false){
+ let t=s?.timer,seconds=test?10:nativeRemaining(t);
+ if(!seconds){notice('Avvia prima il recupero.');return;}
+ if(!test){
+  // Clock timers are independent. Never create duplicates silently.
+  if(t.iosRequestedUntil>Date.now()&&!confirm('Potrebbe esserci già un timer in Orologio. Annullalo prima di avviarne un altro. Continuare?'))return;
+  const previous=t.iosRequestedUntil;
+  t.iosRequestedUntil=Date.now()+seconds*1000;
+  if(!save()){if(previous===undefined)delete t.iosRequestedUntil;else t.iosRequestedUntil=previous;notice('Impossibile salvare il recupero. Esporta un backup prima di uscire.');return;}
+  tick();
+ }
+ // Keep the handoff within the user's direct tap; no async network call.
+ try{location.href=nativeTimerURL(seconds);}catch(err){notice('Apri Comandi Rapidi e verifica che Strength Timer sia configurato.');}
+}
+function warnNativeTimer(t){
+ if(t?.iosRequestedUntil>Date.now())notice('Il timer Orologio è indipendente: annullalo o regolalo anche lì.');
+}
 function startTimer(s,x=null,seconds=120,label='Recupero'){
+ warnNativeTimer(s.timer);
  prepareSound();let now=Date.now();s.timer={start:now,end:now+Math.max(1,Math.floor(Number(seconds)||120))*1000,setId:x?.id??null,label};notified=null;save();tick();
 }
 function stopTimer(s,measure=true){
- if(!s?.timer)return;let t=s.timer;
+ if(!s?.timer)return;let t=s.timer;warnNativeTimer(t);
  if(measure&&t.setId){let x=s.exercises.flatMap(e=>e.sets).find(x=>x.id===t.setId);if(x)x.actual=Math.max(0,Math.round((Date.now()-t.start)/1000));}
  s.timer=null;notified=null;save();tick();
 }
@@ -198,6 +223,8 @@ function tick(){
  $('timerClock').textContent=value;$('globalClock').textContent=value;
  $('timerLabel').textContent=t?seconds<=0?'Recupero previsto completato':t.label:'Timer pronto';
  $('globalTimer').hidden=!t;$('timerCard').classList.toggle('expired',!!t&&seconds<=0);
+ const left=nativeRemaining(t);for(const id of ['iosTimerButton','globalIosTimerButton']){$(id).disabled=left===0;$(id).textContent=t?.iosRequestedUntil>Date.now()?'Timer iPhone ↗':'Timer iPhone';}
+ $('iosTimerHint').textContent=t?.iosRequestedUntil>Date.now()?'Richiesta inviata a Comandi Rapidi. Stop e +30s non modificano Orologio.':'Conto alla rovescia fuori app tramite Orologio. Configura una volta in Home.';
  if(t&&seconds<=0&&notified!==t.end){notified=t.end;if(!document.hidden&&Date.now()-t.end<1500){beep();try{navigator.vibrate?.(120);}catch(e){}}}
 }
 function refreshStatus(){
@@ -255,6 +282,10 @@ document.addEventListener('click',ev=>{
  if(a==='chest-preset'){openChestPreset();return;}
  if(a==='chest-new'){if(confirm('Aprire una nuova scheda con i carichi aggiornati? La sessione precedente resta salvata tra le bozze.'))openChestPreset(true);return;}
  if(a==='refresh-app'){refreshApp();return;}
+ if(a==='open-shortcuts'){location.href='shortcuts://';return;}
+ if(a==='test-native-timer'){launchNativeTimer(null,true);return;}
+ if(a==='native-timer'){launchNativeTimer(s);return;}
+ if(a==='ios-timer-help'){if($('workoutDialog').open)$('workoutDialog').close();setTab('home');let d=$('iosTimerSetup');if(d){d.open=true;d.scrollIntoView({behavior:'smooth',block:'center'});}return;}
  if(a==='resume'){openWorkout(db.drafts.find(x=>x.id===id));return;}
  if(a==='discard'){if(confirm('Eliminare questa sessione in corso?')){db.drafts=db.drafts.filter(x=>x.id!==id);if(db.activeId===id)db.activeId=db.drafts.at(-1)?.id??null;save();renderViews();}return;}
  if(a==='go-history'){setTab('history');return;}
@@ -281,7 +312,7 @@ document.addEventListener('click',ev=>{
  if(a==='finish'){finishWorkout();return;}
  if(a==='start-timer'){let n=nextSet(s);startTimer(s,null,n?.x.rest||120,'Recupero manuale');return;}
  if(a==='stop-timer'){stopTimer(s,true);if($('workoutDialog').open)renderSession();return;}
- if(a==='plus-timer'){if(s.timer){s.timer.end+=30000;notified=null;save();tick();}else startTimer(s,null,150,'Recupero manuale');return;}
+ if(a==='plus-timer'){if(s.timer){warnNativeTimer(s.timer);s.timer.end+=30000;notified=null;save();tick();}else startTimer(s,null,150,'Recupero manuale');return;}
  if(!e)return;
  if(a==='collapse'){collapsed.has(e.id)?collapsed.delete(e.id):collapsed.add(e.id);renderSession();return;}
  if(a==='jump'){collapsed.delete(e.id);renderSession();setTimeout(()=>$('set-'+b.dataset.set)?.scrollIntoView({behavior:'smooth',block:'center'}),20);return;}

@@ -10,17 +10,17 @@
 <link rel="apple-touch-icon" href="./icon-192.png">
 <link rel="icon" href="./icon-192.png">
 <title>Strength Tracker</title>
-<link rel="stylesheet" href="./style.css">
-<script defer src="./model.js?v=2.4"></script>
-<script defer src="./app.js?v=2.4"></script>
+<link rel="stylesheet" href="./style.css?v=2.5">
+<script defer src="./model.js?v=2.5"></script>
+<script defer src="./app.js?v=2.5"></script>
 </head>
 <body>
 <main class="shell">
-<div class="topline"><span class="brand-mark">S<span>.</span></span><span class="muted small">STRENGTH TRACKER</span><span class="version">2.4</span></div>
+<div class="topline"><span class="brand-mark">S<span>.</span></span><span class="muted small">STRENGTH TRACKER</span><span class="version">2.5</span></div>
 <p id="storageWarning" class="warning" role="alert" hidden></p>
 <div id="appUpdate" class="card" hidden><p id="appUpdateMessage" class="muted" role="status"></p><button class="primary wide" style="margin-top:10px" data-action="refresh-app">Aggiorna app</button></div>
 <div style="display:flex;justify-content:flex-end;margin:-14px 0 8px"><button class="quiet small" data-action="refresh-app" aria-label="Ricarica la versione più recente">Aggiorna app ↻</button></div>
-<div id="globalTimer" class="global-timer card" hidden><div><span class="kicker">RECUPERO IN CORSO</span><strong id="globalClock" class="clock">—:—</strong></div><div class="actions"><button class="secondary small" data-action="stop-timer">Stop</button><button class="primary small" data-action="open-timer-session">Apri</button></div></div>
+<div id="globalTimer" class="global-timer card" hidden><div><span class="kicker">RECUPERO IN CORSO</span><strong id="globalClock" class="clock">—:—</strong></div><div class="actions"><button class="secondary small" data-action="stop-timer">Stop</button><button class="primary small" data-action="open-timer-session">Apri</button><button id="globalIosTimerButton" class="secondary small" data-action="native-timer" disabled>Timer iPhone</button></div></div>
 <section id="homeView" class="view"><div id="homeContent"></div></section>
 <section id="historyView" class="view" hidden><div id="historyContent"></div></section>
 <section id="progressView" class="view" hidden><div id="progressContent"></div></section>
@@ -38,6 +38,8 @@
 <div class="progressbar"><i id="sessionBar"></i></div>
 <div id="sessionGroups"></div>
 <div id="timerCard" class="timer-card"><div class="flex"><span id="timerLabel" class="muted tiny">Timer pronto</span><strong id="timerClock" class="clock">—:—</strong></div><div class="actions"><button data-action="start-timer" class="secondary small">Avvia</button><button data-action="stop-timer" class="secondary small">Stop</button><button data-action="plus-timer" class="primary small">+30s</button></div></div>
+<div class="ios-timer-controls"><button id="iosTimerButton" data-action="native-timer" class="secondary small" disabled>Timer iPhone</button><button data-action="ios-timer-help" class="quiet small">Configura</button></div>
+<p id="iosTimerHint" class="muted tiny ios-timer-hint">Timer nativo opzionale. Configura una volta in Home.</p>
 <p id="workoutWarning" class="warning" hidden></p>
 <p id="workoutNotice" class="dialog-notice" role="status" hidden></p>
 </header>
