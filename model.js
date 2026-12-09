@@ -15,7 +15,7 @@ cat('RDL multipower con carrelli','Gambe',8,[3,2,2],150,2.5,'Eccentrica controll
 cat('Leg Curl','Gambe',8,[2,2,1],120,5),cat('Leg Extension','Gambe',10,[3,2,2],120,5),cat('Hip Thrust','Gambe',8,[3,2,2],150,5),cat('Squat al multipower','Gambe',6,[3,2,2],180),cat('Pause Squat','Gambe',4,[3,2,2],180),cat('Hack Squat','Gambe',8,[3,2,2],180),cat('Leg Press 45°','Gambe',8,[3,2,2],180,10),cat('RDL bilanciere','Gambe',8,[3,2,2],150),cat('RDL B-stance','Gambe',8,[3,2,2],120),cat('Affondi bulgari','Gambe'),cat('Abductor machine','Gambe',12,[3,2,2],90,5),cat('Adductor machine','Gambe',12,[3,2,2],90,5),cat('Slanci al cavo','Gambe',12,[3,2,2],90),cat('Calf raise','Polpacci',12,[3,2,2],90,5),
 cat('Lat machine presa larga','Schiena',8,[3,2,2],150),cat('Pulley singolo','Schiena',8,[3,2,2],120),cat('Pullover al cavo con corda','Schiena',10,[2,2,1],90),cat('Rematore bilanciere','Schiena',8,[3,2,2],150),cat('Chest supported row','Schiena',8,[3,2,2],120),cat('Lat machine presa stretta','Schiena',8,[3,2,2],150),cat('Trazioni','Schiena',6,[3,2,2],150),cat('Stacco da terra','Schiena',5,[3,2,2],180),
 cat('Curl bilanciere EZ','Bicipiti',8,[3,2,1],120),cat('Curl manubri panca 45°','Bicipiti',8,[2,2,1],90),cat('Hammer curl','Bicipiti',10,[3,2,2],90),cat('Curl al cavo','Bicipiti',10,[3,2,2],90),
-cat('Panca piana','Petto',6,[3,2,2],180),cat('Dead Stop Bench Press','Petto',3,[4,4,3,3],180),cat('Dead Stop Bench Press al multipower','Petto',3,[4,4,3,3],180,5,'Dischi totali, escluso il carrello; dividi il carico per due per ottenere i kg per lato.'),cat('Distensioni inclinate con manubri','Petto',6,[3,2,2],180,2),cat('Distensioni su panca inclinata','Petto',8,[3,2,2],150),cat('Croci ai cavi','Petto',12,[2,2,1],90),cat('Chest press','Petto',8,[3,2,2],150),cat('Pec deck','Petto',12,[3,2,2],90),cat('Push-up','Petto',10,[3,2,2],90),
+cat('Panca piana','Petto',6,[3,2,2],180),cat('Dead Stop Bench Press','Petto',3,[4,4,3,3],180),cat('Dead Stop Bench Press al multipower','Petto',3,[4,4,3,3],180,5,'Dischi totali, escluso il carrello; dividi il carico per due per ottenere i kg per lato.'),cat('Distensioni inclinate con manubri','Petto',6,[3,2,2],180,2),cat('Distensioni su panca inclinata','Petto',8,[3,2,2],150),cat('Croci ai cavi','Petto',12,[2,2,1],90),cat('Chest press','Petto',8,[3,2,2],150),cat('Pec deck','Petto',12,[3,2,2],90),cat('Pectoral Machine Technogym','Petto',10,[3,2,1],120,5,'Avambracci appoggiati ai cuscinetti; movimento controllato.'),cat('Push-up','Petto',10,[3,2,2],90),
 cat('Shoulder press manubri','Spalle',6,[3,2,2],180),cat('Alzate laterali','Spalle',12,[2,2,1],90),cat('Reverse pec deck','Spalle',12,[2,2,1],90),cat('Alzate laterali al cavo','Spalle',12,[3,2,2],90),cat('Alzate frontali','Spalle',12,[3,2,2],90),cat('Military press','Spalle',6,[3,2,2],150),cat('Face pull','Spalle',12,[3,2,2],90),
 cat('Estensioni tricipiti al cavo','Tricipiti',10,[3,2,1],90),cat('Pushdown','Tricipiti',10,[3,2,2],90),cat('French press','Tricipiti',10,[3,2,2],90),
 cat('Crunch al cavo','Addome',12,[3,2,2],90),cat('Reverse crunch','Addome',12,[3,2,2],90,1),cat('Crunch','Addome',12,[3,2,2],90,1),cat('Leg raise','Addome',12,[3,2,2],90,1)
@@ -242,6 +242,67 @@ function applyBenchEntry(s,data,replaceActual=false){
  if(s.timer?.setId&&e.sets.some(x=>x.id===s.timer.setId)&&s.timer.setId!==latest.id)s.timer=null;
  return {exercise:e,recorded:data.warmups.length+data.entries.length};
 }
+// General local session patch: only explicit rows are touched. No personal data in the app source.
+function parseSessionPatch(raw){
+ const p=JSON.parse(raw);
+ if(!p||p.type!=='strength-update'||!/^\d{4}-\d{2}-\d{2}$/.test(p.date)||!Array.isArray(p.exercises)||!p.exercises.length||p.exercises.length>20)throw Error('Codice aggiornamento non valido.');
+ const validN=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
+ for(const e of p.exercises){
+  if(typeof e.name!=='string'||!e.name.trim()||e.name.length>120||!categories.includes(e.group)||e.aliases!==undefined&&(!Array.isArray(e.aliases)||e.aliases.some(a=>typeof a!=='string'||a.length>120))||e.note!==undefined&&(typeof e.note!=='string'||e.note.length>500))throw Error('Esercizio non valido.');
+  for(const [key,kind] of [['warmup','warmup'],['work','work'],['plan','work']]){
+   const rows=e[key]??[];
+   if(!Array.isArray(rows)||rows.length>30||new Set(rows.map(x=>x[0])).size!==rows.length)throw Error('Serie non valide.');
+   for(const x of rows){
+    if(!Array.isArray(x)||x.length<5||x.length>7||!Number.isInteger(x[0])||!validN(x[0],1,30)||!validN(x[1],0,2000)||!Number.isInteger(x[2])||!validN(x[2],1,100)||!(kind==='warmup'&&x[3]===null)&&!validN(x[3],0,20)||!Number.isInteger(x[4])||!validN(x[4],0,3600)||x[5]!=null&&!validN(x[5],0,86400)||x[6]!=null&&!validN(x[6],0,0.99))throw Error('Valori serie non validi.');
+   }
+  }
+  if((e.plan??[]).some(row=>(e.work??[]).some(x=>x[0]===row[0])))throw Error('Serie effettiva e target sovrapposti.');
+ }
+ return p;
+}
+function applySessionPatch(s,p,allowConflict=false){
+ if(s.date!==p.date)throw Error('Data della sessione non corrispondente.');
+ const copy=clone(s),conflicts=[],changes=[];
+ for(const item of p.exercises){
+  const n=normalize(item.name),aliases=(item.aliases??[]).map(normalize);
+  let e=copy.exercises.find(x=>normalize(x.name)===n);
+  if(!e){
+   // A substitution must never relabel logged sets belonging to a different exercise.
+   e=copy.exercises.find(x=>aliases.includes(normalize(x.name))&&x.sets.every(y=>y.status==='pending'&&y.actual==null&&copy.timer?.setId!==y.id));
+   if(e){e.name=item.name;e.group=item.group;e.note=item.note??'';e.step=lookup(item.name).step??2.5;
+    // Unused targets belong to the old exercise; reset only that unused exercise.
+    e.sets=[];
+   }else{e=newExercise(item.name,[],item.group);e.sets=[];copy.exercises.push(e);}
+  }
+  if(item.note&&!e.note.includes(item.note))e.note=[e.note,item.note].filter(Boolean).join(' — ').slice(0,500);
+  const warm=e.sets.filter(x=>x.kind==='warmup'),work=e.sets.filter(x=>x.kind==='work');
+  for(const [key,rows,kind] of [['warmup',warm,'warmup'],['work',work,'work'],['plan',work,'work']]){
+   for(const [number,kg,reps,rir,rest,actual,partial] of item[key]??[]){
+    const i=number-1;while(rows.length<=i)rows.push(emptySet({reps,rir:[rir??2],rest},0,kind));
+    const x=rows[i];
+    if(key==='plan'){
+     if(x.status!=='pending'||x.actual!=null||copy.timer?.setId===x.id)continue;
+     // Keep a manually entered pending load/rep/RIR if present.
+     const pristine=(x.kg===''||x.kg===x.targetKg)&&(x.reps===''||x.reps===x.targetReps)&&x.rir==='';
+     x.targetKg=kg;x.targetReps=reps;x.targetRir=rir;x.rest=rest;
+     if(pristine){x.kg=kg;x.reps=reps;}
+     continue;
+    }
+    const done=x.status==='done';
+    const differs=done&&(x.kg!==kg||x.reps!==reps||(rir!==null&&x.rir!==rir)||x.rest!==rest||(actual!=null&&x.actual!=null&&x.actual!==actual));
+    if(differs)conflicts.push(item.name+' '+(kind==='warmup'?'A':'S')+number);
+    Object.assign(x,{kg,reps,rir:rir===null?(done?x.rir:''):rir,rest,status:'done'});
+    if(actual!=null)x.actual=actual;else if(!done)x.actual=null;
+    if(partial!=null)x.partialReps=partial;
+    changes.push(item.name+' '+(kind==='warmup'?'A':'S')+number);
+   }
+  }
+  e.sets=[...warm,...work];
+ }
+ if(!validSession(copy))throw Error('Aggiornamento non valido: dati originali conservati.');
+ if(conflicts.length&&!allowConflict)return {conflicts,changes,session:null};
+ return {conflicts,changes,session:copy};
+}
 const isNum=(v)=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
 const isDone=x=>x?.status==='done'&&isNum(x.kg)&&Number.isInteger(x.reps)&&x.reps>0&&(isNum(x.rir)||x.kind==='warmup'&&x.rir==='');
 const workSets=e=>e.sets.filter(x=>x.kind!=='warmup'&&isDone(x));
@@ -259,7 +320,7 @@ function validTimer(t,s){
  return t==null||t&&isNum(t.start)&&isNum(t.end)&&t.end>=t.start&&(!t.setId||s.exercises.some(e=>e.sets.some(x=>x.id===t.setId)));
 }
 function validSet(x){
- return x&&(x.targetKg==null||isNum(x.targetKg))&&typeof x.id==='string'&&['work','warmup'].includes(x.kind)&&['pending','done','skip'].includes(x.status)&&['kg','reps','rir','rest','targetReps','targetRir'].every(k=>x[k]===''||isNum(x[k]))&&(x.actual==null||isNum(x.actual))&&(x.status!=='done'||isDone(x));
+ return x&&(x.partialReps==null||isNum(x.partialReps)&&x.partialReps<1)&&(x.targetKg==null||isNum(x.targetKg))&&typeof x.id==='string'&&['work','warmup'].includes(x.kind)&&['pending','done','skip'].includes(x.status)&&['kg','reps','rir','rest','targetReps','targetRir'].every(k=>x[k]===''||isNum(x[k]))&&(x.actual==null||isNum(x.actual))&&(x.status!=='done'||isDone(x));
 }
 function validSession(s){
  return s&&typeof s.id==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s.date)&&typeof s.title==='string'&&typeof s.note==='string'&&Array.isArray(s.exercises)&&s.exercises.every(e=>e&&typeof e.id==='string'&&typeof e.name==='string'&&!!e.name.trim()&&categories.includes(e.group)&&typeof e.note==='string'&&isNum(e.step)&&Array.isArray(e.sets)&&e.sets.every(validSet))&&validTimer(s.timer,s);
@@ -336,8 +397,8 @@ function progress(history,group='all',days=0,now=new Date()){
 }
 function report(s){
  let rows=['Salva questo allenamento nel mio storico con i seguenti dati effettivi:',titleFor(s)+' — '+s.date,'Gruppi: '+(groupsFor(s).map(x=>x.group).join(', ')||'non classificati'),'Serie allenanti: '+workingCount(s)+' · Serie effettive incl. riscaldamento: '+doneCount(s)];
- for(let e of s.exercises){if(!e.sets.some(isDone))continue;rows.push('\n'+e.name+' ('+e.group+')');e.sets.forEach((x,i)=>rows.push('S'+(i+1)+(x.kind==='warmup'?' [Avvicinamento]':'')+': '+(isDone(x)?`${x.kg} kg × ${x.reps} | RIR ${x.rir===''?'non rilevato':x.rir} | Recupero indicato ${x.rest}s${x.actual!=null?' | Recupero misurato '+x.actual+'s':''}`:x.status==='skip'?'Non eseguita':'Non confermata')));if(e.note)rows.push('Note: '+e.note);}
+ for(let e of s.exercises){if(!e.sets.some(isDone))continue;rows.push('\n'+e.name+' ('+e.group+')');e.sets.forEach((x,i)=>rows.push('S'+(i+1)+(x.kind==='warmup'?' [Avvicinamento]':'')+': '+(isDone(x)?`${x.kg} kg × ${x.reps}${x.partialReps?` + ${x.partialReps} parziale`:''} | RIR ${x.rir===''?'non rilevato':x.rir} | Recupero indicato ${x.rest}s${x.actual!=null?' | Recupero misurato '+x.actual+'s':''}`:x.status==='skip'?'Non eseguita':'Non confermata')));if(e.note)rows.push('Note: '+e.note);}
  if(s.note)rows.push('\nNote sessione: '+s.note);return rows.join('\n');
 }
-return {categories,library,normalize,clone,localDate,uid,classify,lookup,emptySet,newExercise,newSession,chestPreset,refreshChestDraft,refreshDeadStopPlan,parseSmithEntry,smithExercise,smithConflicts,applySmithEntry,parseBenchEntry,mainBench,benchConflicts,applyBenchEntry,doneCount,totalCount,workingCount,workSets,isDone,groupsFor,titleFor,validSession,validDb,freshDb,migrate,migrateSession,finalize,repeat,suggestion,progress,report,hasData,latest};
+return {categories,library,normalize,clone,localDate,uid,classify,lookup,emptySet,newExercise,newSession,chestPreset,refreshChestDraft,refreshDeadStopPlan,parseSmithEntry,smithExercise,smithConflicts,applySmithEntry,parseBenchEntry,mainBench,benchConflicts,applyBenchEntry,parseSessionPatch,applySessionPatch,doneCount,totalCount,workingCount,workSets,isDone,groupsFor,titleFor,validSession,validDb,freshDb,migrate,migrateSession,finalize,repeat,suggestion,progress,report,hasData,latest};
 })();

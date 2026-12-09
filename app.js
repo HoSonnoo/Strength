@@ -3,7 +3,7 @@
 'use strict';
 const M=StrengthModel,$=id=>document.getElementById(id);
 const KEY='strength-tracker-free-v3',OLD='strength-tracker-pwa-1';
-const APP_VERSION='2.9';
+const APP_VERSION='2.10';
 let db=M.freshDb(),blocked=false,persist=true;
 try{
  let raw=localStorage.getItem(KEY);
@@ -50,6 +50,7 @@ function renderHome(){
  <div class="stat-grid two"><div class="card stat"><span>Ultimi 7 giorni</span><strong>${week.sessionCount}</strong><small>allenamenti</small></div><div class="card stat"><span>Serie allenanti</span><strong>${week.totalSets}</strong><small>ultimi 7 giorni</small></div></div>
  ${a?draftCard(a):`<div class="card hero"><span class="kicker">ALLENAMENTO LIBERO</span><h2>Inizia quando vuoi.</h2><p class="muted">Aggiungi gli esercizi, registra le serie. I gruppi muscolari verranno riconosciuti automaticamente.</p>${action('new',icon('plus')+' Inizia allenamento','primary wide')}</div>`}
  ${a?action('new',icon('plus')+' Nuovo allenamento','secondary wide'):''}
+ ${a?action('session-patch','Importa aggiornamento sessione','secondary wide','style="margin-top:8px"'):''}
  <div class="card hero"><span class="kicker">SCHEDA AGGIORNATA</span><h2>Petto · Strength &amp; Power</h2><p class="muted">4 esercizi · 14 serie allenanti + 6 avvicinamenti.</p><p style="margin-top:8px;font-weight:650">Avvicinamento panca: 60 / 70 / 80 kg</p><p class="muted">Panca: 85 / 85 / 87,5 / 87,5 kg</p><p class="muted">Dead Stop: 80 kg totali (40/lato); avvicinamenti 50 e 70 kg totali.</p>${action('chest-preset',icon('workout')+' Apri scheda petto','primary wide')}${action('bench-entry-home','Importa panca al multipower','secondary wide','style="margin-top:8px"')}${action('smith-entry-home','Importa Dead Stop multipower','secondary wide','style="margin-top:8px"')}${db.drafts.some(x=>x.preset==='chest-strength')?action('chest-new','Crea nuova scheda aggiornata','secondary wide','style="margin-top:8px"'):''}</div>
  ${others.length?'<h2 class="section-title">Altre sessioni in corso</h2>'+others.map(draftCard).join(''):''}
  <div class="row section-title"><h2>Ultima sessione</h2>${action('go-history','Vedi tutto','quiet small')}</div>
@@ -122,6 +123,7 @@ function renderSet(s,e,x,j,next){
  return `<div class="set-block ${x.status} ${isNext?'next-set':''}" id="set-${escape(x.id)}"><div class="set-row"><button class="set-kind" data-action="set-menu" ${attrs} aria-label="Opzioni serie ${j+1}">${x.kind==='warmup'?'A'+e.sets.slice(0,j+1).filter(y=>y.kind==='warmup').length:e.sets.slice(0,j+1).filter(y=>y.kind==='work').length}</button>${fields.map(([k,ph])=>`<input type="text" inputmode="${k==='kg'||k==='rir'?'decimal':'numeric'}" autocomplete="off" ${attrs} data-field="${k}" value="${escape(x[k])}" placeholder="${escape(ph)}" aria-label="${escape(e.name)} serie ${j+1} ${k}" ${x.status==='skip'?'disabled':''}>`).join('')}${action('mark',x.status==='done'?icon('check'):x.status==='skip'?'–':'○',x.status==='done'?'set-check done':'set-check',`${attrs} aria-label="${x.status==='done'?'Riapri':'Completa'} serie ${j+1}"`)}</div>
  ${x.targetKg!=null&&x.status==='pending'?`<div class="set-help"><span>Target: ${fmt(x.targetKg)} kg${e.name==='Dead Stop Bench Press al multipower'?' ('+fmt(x.targetKg/2)+'/lato)':''} × ${x.targetReps}${x.targetRir!==''?' · RIR '+x.targetRir:''}</span>${x.kind==='warmup'?'<span>Avvicinamento</span>':''}</div>`:''}
  ${isNext&&suggest?`<div class="set-help"><span>${escape(suggest.origin)}: ${fmt(suggest.source.kg)} kg × ${suggest.source.reps} · RIR ${suggest.source.rir}</span>${action('apply',fmt(suggest.kg)+' kg','suggest',attrs+' title="Applica solo il carico suggerito"')}</div>`:''}
+ ${x.partialReps?`<p class="muted tiny set-help">${fmt(x.partialReps)} rip. parziale oltre alle ripetizioni complete</p>`:''}
  ${x.actual!=null?`<p class="muted tiny set-help">Recupero misurato: ${fmt(x.actual)} s</p>`:''}
  </div>`;
 }
@@ -176,7 +178,7 @@ function finishWorkout(){
 function openHistory(id){
  let s=db.history.find(x=>x.id===id);if(!s)return;selectedHistory=id;
  $('detailTitle').textContent=M.titleFor(s);$('detailBody').innerHTML=`<div class="row"><span class="kicker">${date(s.date)}</span><span class="muted">${M.workingCount(s)} serie allenanti</span></div>${tags(s)}
- ${s.exercises.map(e=>`<div class="card"><h3>${escape(e.name)}</h3><p class="muted">${escape(e.group)}</p>${e.sets.map((x,j)=>`<div class="logged-set"><span>${x.kind==='warmup'?'A':'S'}${j+1}</span><strong>${M.isDone(x)?`${fmt(x.kg)} kg × ${x.reps}`:'Non eseguita'}</strong><span>${M.isDone(x)?`RIR ${x.rir===''?'—':x.rir}`:''}</span><span>${M.isDone(x)?`${x.actual!=null?x.actual:x.rest}s`+(x.actual!=null?' mis.':' prev.') :''}</span></div>`).join('')}${e.note?`<p class="muted">${escape(e.note)}</p>`:''}</div>`).join('')}
+ ${s.exercises.map(e=>`<div class="card"><h3>${escape(e.name)}</h3><p class="muted">${escape(e.group)}</p>${e.sets.map((x,j)=>`<div class="logged-set"><span>${x.kind==='warmup'?'A':'S'}${j+1}</span><strong>${M.isDone(x)?`${fmt(x.kg)} kg × ${x.reps}${x.partialReps?' + '+fmt(x.partialReps)+' parz.':''}`:'Non eseguita'}</strong><span>${M.isDone(x)?`RIR ${x.rir===''?'—':x.rir}`:''}</span><span>${M.isDone(x)?`${x.actual!=null?x.actual:x.rest}s`+(x.actual!=null?' mis.':' prev.') :''}</span></div>`).join('')}${e.note?`<p class="muted">${escape(e.note)}</p>`:''}</div>`).join('')}
  ${s.note?`<p class="card">${escape(s.note)}</p>`:''}
  <div class="actions">${action('repeat','Ripeti scheda','primary',`data-id="${escape(id)}"`)}${action('edit-history','Modifica','secondary',`data-id="${escape(id)}"`)}</div>
  <div class="actions">${action('copy-report','Copia per ChatGPT','secondary',`data-id="${escape(id)}"`)}${action('share-report','Condividi','secondary',`data-id="${escape(id)}"`)}</div><textarea id="detailReport" readonly hidden aria-label="Riepilogo"></textarea><p class="muted small">Le sessioni sono locali. Incolla il riepilogo in ChatGPT per renderlo disponibile nella chat.</p>${action('delete-history','Elimina sessione','danger quiet small',`data-id="${escape(id)}"`)}`;
@@ -286,6 +288,24 @@ function mark(e,x){
 function downloadBackup(){
  const data=JSON.stringify(db,null,2);let url=URL.createObjectURL(new Blob([data],{type:'application/json'}));let a=document.createElement('a');a.href=url;a.download='strength-backup-'+M.localDate()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
+function importSessionPatch(){
+ const raw=prompt('Incolla il codice di aggiornamento dell’allenamento.','');
+ if(!raw?.trim())return;
+ try{
+  const patch=M.parseSessionPatch(raw),a=active();
+  let candidates=db.drafts.filter(s=>s.date===patch.date);
+  let selected=a?.date===patch.date?a:candidates.length===1?candidates[0]:null;
+  if(!selected)throw Error('Apri prima la sessione in corso della data indicata. Non verrà creata una copia.');
+  const result=M.applySessionPatch(selected,patch);
+  const msg='Aggiornare '+M.titleFor(selected)+' del '+date(selected.date)+'? '+result.changes.length+' serie effettive. Le altre serie restano intatte.'+(result.conflicts.length?' Corregge valori già registrati in: '+result.conflicts.join(', ')+'.':'');
+  if(!confirm(msg))return;
+  const merged=result.session??M.applySessionPatch(selected,patch,true).session;
+  const old=db.drafts,oldActive=db.activeId;
+  db.drafts=db.drafts.map(s=>s.id===selected.id?merged:s);db.activeId=merged.id;
+  if(!save()){db.drafts=old;db.activeId=oldActive;notice('Salvataggio non disponibile. Dati precedenti conservati.');return;}
+  openWorkout(merged);notice('Sessione aggiornata senza duplicati. '+M.doneCount(merged)+' serie effettive.');
+ }catch(err){notice(err.message||'Codice non valido. Nessun dato modificato.');}
+}
 async function importBackup(file){
  if(!file)return;
  try{
@@ -310,6 +330,7 @@ $('nav').addEventListener('click',ev=>{let b=ev.target.closest('[data-tab]');if(
 document.addEventListener('click',ev=>{
  let b=ev.target.closest('[data-action]');if(!b||b.disabled)return;let a=b.dataset.action,s=active(),e=s?.exercises.find(x=>x.id===b.dataset.e),x=e?.sets.find(x=>x.id===b.dataset.set),id=b.dataset.id;
  if(a==='new'){newWorkout();return;}
+ if(a==='session-patch'){importSessionPatch();return;}
  if(a==='chest-preset'){openChestPreset();return;}
  if(a==='bench-entry-home'){recordBenchEntry(s);return;}
  if(a==='bench-entry'){recordBenchEntry(s);return;}

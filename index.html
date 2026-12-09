@@ -10,13 +10,13 @@
 <link rel="apple-touch-icon" href="./icon-192.png">
 <link rel="icon" href="./icon-192.png">
 <title>Strength Tracker</title>
-<link rel="stylesheet" href="./style.css?v=2.9">
-<script defer src="./model.js?v=2.9"></script>
-<script defer src="./app.js?v=2.9"></script>
+<link rel="stylesheet" href="./style.css?v=2.10">
+<script defer src="./model.js?v=2.10"></script>
+<script defer src="./app.js?v=2.10"></script>
 </head>
 <body>
 <main class="shell">
-<div class="topline"><span class="brand-mark">S<span>.</span></span><span class="muted small">STRENGTH TRACKER</span><span class="version">2.9</span></div>
+<div class="topline"><span class="brand-mark">S<span>.</span></span><span class="muted small">STRENGTH TRACKER</span><span class="version">2.10</span></div>
 <p id="storageWarning" class="warning" role="alert" hidden></p>
 <div id="appUpdate" class="card" hidden><p id="appUpdateMessage" class="muted" role="status"></p><button class="primary wide" style="margin-top:10px" data-action="refresh-app">Aggiorna app</button></div>
 <div style="display:flex;justify-content:flex-end;margin:-14px 0 8px"><button class="quiet small" data-action="refresh-app" aria-label="Ricarica la versione più recente">Aggiorna app ↻</button></div>
@@ -44,7 +44,7 @@
 <p id="workoutNotice" class="dialog-notice" role="status" hidden></p>
 </header>
 <div class="dialog-scroll">
-<div id="nextInfo" class="next-info card"></div>
+<div id="nextInfo" class="next-info card"></div><button class="secondary wide small" data-action="session-patch">Importa aggiornamento sessione</button>
 <div class="row section-title"><h3>Esercizi</h3></div>
 <div id="exerciseList"></div>
 <button id="addExercise" class="secondary wide add-ex" data-action="add-exercise">+ Aggiungi esercizio</button>
