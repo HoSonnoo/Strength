@@ -54,7 +54,7 @@ function newExercise(name,custom=[],group){
 function newSession(){return {id:uid(),date:localDate(),startedAt:Date.now(),finishedAt:null,title:'',note:'',timer:null,exercises:[]};}
 // Optional workout preset; nothing is counted until the user completes each set.
 function chestPreset(){
- const s=newSession();s.preset='chest-strength';s.presetVersion=4;s.title='Petto · Strength & Power';
+ const s=newSession();s.preset='chest-strength';s.presetVersion=5;s.title='Petto · Strength & Power';
  s.note='Carichi indicativi, non obbligatori: non aumentare se il RIR è inferiore al target o la tecnica peggiora. Panca libera: peso totale incluso bilanciere; Pin Press al multipower: dischi totali escluso carrello; manubri: per manubrio; cavi: per lato. I kg dei macchinari non sono direttamente confrontabili.';
  const make=(name,note,warm,work)=>{
   let e=newExercise(name,[],'Petto');e.note=note;
@@ -64,7 +64,7 @@ function chestPreset(){
  };
  s.exercises=[
  make('Panca piana','Bilanciere incluso. Discesa controllata, risalita con massima intenzione esplosiva. Parti da 85 kg solo se l’avvicinamento è fluido. Passa a 87,5 kg dalla S3 soltanto con RIR e tecnica adeguati. Se S1 è RIR 2 o meno, riduci a 82,5–80 kg. Usa spotter o fermi.',[[60,4,90],[70,2,120],[80,1,180]],[[85,3,3,240],[85,3,3,240],[87.5,3,2,240],[87.5,3,2,240]]),
- make('Dead Stop Bench Press al multipower','Registra il peso dei dischi totali, escluso il carrello. Fermi simmetrici e adeguati; prova a carrello scarico, pausa 2 s, spinta esplosiva. Riduci il carico se la tecnica o il RIR peggiorano. I kg per lato sono metà del totale.',[[20,5,60],[40,3,120]],[[70,3,4,180],[70,3,4,180],[70,3,3,180],[70,3,3,180]]),
+ make('Dead Stop Bench Press al multipower','Dischi totali, escluso il carrello. Fermi simmetrici e adeguati; prova a carrello scarico. Ogni ripetizione: appoggia sui pin, fermo 2 s, spinta esplosiva, ritorno controllato. S3–S4: 80 kg totali (40/lato); valuta 85 kg (42,5/lato) solo se RIR e velocità lo consentono. Riduci se la tecnica peggiora.',[[50,4,60],[70,2,120]],[[80,3,4,180],[80,3,4,180],[80,3,3,180],[80,3,3,180]]),
  make('Distensioni inclinate con manubri','Kg per singolo manubrio. Panca 15–30°, eccentrica 2–3 s. Adatta il carico alla fatica.',[[14,6,90]],[[20,6,3,180],[22,6,2,180],[22,6,2,180]]),
  make('Croci ai cavi','Kg per lato. Allungamento controllato, nessun cedimento; adatta il peso alla macchina.',[],[[7.5,10,3,90],[10,10,2,90],[10,10,1,90]])
  ];
@@ -112,7 +112,35 @@ function refreshChestDraft(s){
    x.targetKg=next.targetKg;changed=true;
   }
  }
- s.presetVersion=4;
+ s.presetVersion=Math.max(s.presetVersion??1,4);
+ if(s.date===localDate()&&refreshDeadStopPlan(s))changed=true;
+ return changed;
+}
+// Update the current plan only. Recorded sets, actual recoveries, other exercises and timers stay intact.
+function refreshDeadStopPlan(s){
+ const e=s.exercises.find(x=>x.name==='Dead Stop Bench Press al multipower');
+ if(!e)return false;
+ const oldNote="Registra il peso dei dischi totali, escluso il carrello. Fermi simmetrici e adeguati; prova a carrello scarico, pausa 2 s, spinta esplosiva. Riduci il carico se la tecnica o il RIR peggiorano. I kg per lato sono metà del totale.";
+ const plan=chestPreset().exercises.find(x=>x.name===e.name);
+ let changed=false;
+ if(e.note===oldNote){e.note=plan.note;changed=true;}
+ else if(!e.note.includes('S3–S4: 80 kg totali')){e.note+=(e.note?' — ':'')+'S3–S4: 80 kg totali (40/lato); valuta 85 kg (42,5/lato) solo con velocità e RIR adeguati. Fermo 2 s sui pin ad ogni ripetizione.';changed=true;}
+ for(const kind of ['warmup','work']){
+  const rows=e.sets.filter(x=>x.kind===kind),targets=plan.sets.filter(x=>x.kind===kind);
+  for(let i=0;i<Math.min(rows.length,targets.length);i++){
+   const x=rows[i],next=targets[i];
+   if(x.status!=='pending'||x.actual!=null||s.timer?.setId===x.id)continue;
+   const previousKg=kind==='warmup'?[20,40][i]:70;
+   const previousReps=kind==='warmup'?[5,3][i]:3;
+   // Only update rows that still match the old preset. Keep manual edits as entered.
+   if(x.targetKg!==previousKg||x.targetReps!==previousReps||x.targetRir!==next.targetRir)continue;
+   const pristine=(x.kg===''||x.kg===x.targetKg)&&(x.reps===''||x.reps===x.targetReps)&&x.rir==='';
+   x.targetKg=next.targetKg;x.targetReps=next.targetReps;
+   if(pristine){x.kg=next.kg;x.reps=next.reps;}
+   changed=true;
+  }
+ }
+ if(s.preset==='chest-strength'&&(s.presetVersion??1)<5){s.presetVersion=5;changed=true;}
  return changed;
 }
 // A local-only, user-confirmed entry. The actual result is never shipped in the public preset.
@@ -311,5 +339,5 @@ function report(s){
  for(let e of s.exercises){if(!e.sets.some(isDone))continue;rows.push('\n'+e.name+' ('+e.group+')');e.sets.forEach((x,i)=>rows.push('S'+(i+1)+(x.kind==='warmup'?' [Avvicinamento]':'')+': '+(isDone(x)?`${x.kg} kg × ${x.reps} | RIR ${x.rir===''?'non rilevato':x.rir} | Recupero indicato ${x.rest}s${x.actual!=null?' | Recupero misurato '+x.actual+'s':''}`:x.status==='skip'?'Non eseguita':'Non confermata')));if(e.note)rows.push('Note: '+e.note);}
  if(s.note)rows.push('\nNote sessione: '+s.note);return rows.join('\n');
 }
-return {categories,library,normalize,clone,localDate,uid,classify,lookup,emptySet,newExercise,newSession,chestPreset,refreshChestDraft,parseSmithEntry,smithExercise,smithConflicts,applySmithEntry,parseBenchEntry,mainBench,benchConflicts,applyBenchEntry,doneCount,totalCount,workingCount,workSets,isDone,groupsFor,titleFor,validSession,validDb,freshDb,migrate,migrateSession,finalize,repeat,suggestion,progress,report,hasData,latest};
+return {categories,library,normalize,clone,localDate,uid,classify,lookup,emptySet,newExercise,newSession,chestPreset,refreshChestDraft,refreshDeadStopPlan,parseSmithEntry,smithExercise,smithConflicts,applySmithEntry,parseBenchEntry,mainBench,benchConflicts,applyBenchEntry,doneCount,totalCount,workingCount,workSets,isDone,groupsFor,titleFor,validSession,validDb,freshDb,migrate,migrateSession,finalize,repeat,suggestion,progress,report,hasData,latest};
 })();

@@ -3,7 +3,7 @@
 'use strict';
 const M=StrengthModel,$=id=>document.getElementById(id);
 const KEY='strength-tracker-free-v3',OLD='strength-tracker-pwa-1';
-const APP_VERSION='2.8';
+const APP_VERSION='2.9';
 let db=M.freshDb(),blocked=false,persist=true;
 try{
  let raw=localStorage.getItem(KEY);
@@ -50,7 +50,7 @@ function renderHome(){
  <div class="stat-grid two"><div class="card stat"><span>Ultimi 7 giorni</span><strong>${week.sessionCount}</strong><small>allenamenti</small></div><div class="card stat"><span>Serie allenanti</span><strong>${week.totalSets}</strong><small>ultimi 7 giorni</small></div></div>
  ${a?draftCard(a):`<div class="card hero"><span class="kicker">ALLENAMENTO LIBERO</span><h2>Inizia quando vuoi.</h2><p class="muted">Aggiungi gli esercizi, registra le serie. I gruppi muscolari verranno riconosciuti automaticamente.</p>${action('new',icon('plus')+' Inizia allenamento','primary wide')}</div>`}
  ${a?action('new',icon('plus')+' Nuovo allenamento','secondary wide'):''}
- <div class="card hero"><span class="kicker">SCHEDA AGGIORNATA</span><h2>Petto · Strength &amp; Power</h2><p class="muted">4 esercizi · 14 serie allenanti + 6 avvicinamenti.</p><p style="margin-top:8px;font-weight:650">Avvicinamento panca: 60 / 70 / 80 kg</p><p class="muted">Panca: 85 / 85 / 87,5 / 87,5 kg</p><p class="muted">Pin Press al multipower: carico espresso in dischi totali.</p>${action('chest-preset',icon('workout')+' Apri scheda petto','primary wide')}${action('bench-entry-home','Importa panca al multipower','secondary wide','style="margin-top:8px"')}${action('smith-entry-home','Importa Dead Stop multipower','secondary wide','style="margin-top:8px"')}${db.drafts.some(x=>x.preset==='chest-strength')?action('chest-new','Crea nuova scheda aggiornata','secondary wide','style="margin-top:8px"'):''}</div>
+ <div class="card hero"><span class="kicker">SCHEDA AGGIORNATA</span><h2>Petto · Strength &amp; Power</h2><p class="muted">4 esercizi · 14 serie allenanti + 6 avvicinamenti.</p><p style="margin-top:8px;font-weight:650">Avvicinamento panca: 60 / 70 / 80 kg</p><p class="muted">Panca: 85 / 85 / 87,5 / 87,5 kg</p><p class="muted">Dead Stop: 80 kg totali (40/lato); avvicinamenti 50 e 70 kg totali.</p>${action('chest-preset',icon('workout')+' Apri scheda petto','primary wide')}${action('bench-entry-home','Importa panca al multipower','secondary wide','style="margin-top:8px"')}${action('smith-entry-home','Importa Dead Stop multipower','secondary wide','style="margin-top:8px"')}${db.drafts.some(x=>x.preset==='chest-strength')?action('chest-new','Crea nuova scheda aggiornata','secondary wide','style="margin-top:8px"'):''}</div>
  ${others.length?'<h2 class="section-title">Altre sessioni in corso</h2>'+others.map(draftCard).join(''):''}
  <div class="row section-title"><h2>Ultima sessione</h2>${action('go-history','Vedi tutto','quiet small')}</div>
  ${last?historyCard(last)+action('repeat','Ripeti questa scheda','secondary wide',`data-id="${escape(last.id)}"`):'<div class="empty">Nessun allenamento concluso. Il tuo storico inizierà qui.</div>'}
@@ -106,7 +106,7 @@ function renderSession(){
  ${last.length?`<div class="last-info"><span class="kicker">ULTIMA SEDUTA · ${date(previous.session.date)}</span><span>${last.slice(0,6).map(x=>`${fmt(x.kg)} × ${x.reps} · RIR ${x.rir}`).join(' / ')}${last.length>6?' …':''}</span></div>`:''}
  ${s.preset==='chest-strength'&&e.note?`<p class="muted small" style="margin-bottom:10px">${escape(e.note)}</p><p class="muted tiny" style="margin-bottom:8px">Kg e ripetizioni proposti sono modificabili. Registra il RIR effettivo e conferma con ✓.</p>`:''}
  ${M.mainBench(s)?.id===e.id?action('bench-entry','Importa panca al multipower','secondary small','style="margin-bottom:10px"'):''}
- ${(e.name==='Dead Stop Bench Press al multipower'||e.name==='Dead Stop Bench Press')&&s.preset==='chest-strength'?action('smith-entry','Importa serie multipower','secondary small','style="margin-bottom:10px"'):''}
+ ${(e.name==='Dead Stop Bench Press al multipower'||e.name==='Dead Stop Bench Press')&&s.preset==='chest-strength'?action('smith-entry','Importa serie multipower','secondary small','style="margin-bottom:10px"')+action('dead-stop-plan','Aggiorna carichi Dead Stop','secondary small','style="margin:0 0 10px 6px"'):''}
  <div class="set-table"><div class="set-row table-head"><span>S</span><span>${(e.name==='Dead Stop Bench Press al multipower'||e.name==='Panca piana al multipower')?'Kg dischi':e.name==='Distensioni inclinate con manubri'?'Kg/man.':e.name==='Croci ai cavi'?'Kg/lato':'Kg'}</span><span>Rip.</span><span>RIR</span><span>Rec(s)</span><span>✓</span></div>
  ${e.sets.map((x,j)=>renderSet(s,e,x,j,next)).join('')}</div>
  <div class="actions add-actions">${action('add-set','+ Serie','secondary small',`data-e="${escape(e.id)}"`)}${action('add-warmup','+ Avvicinamento','quiet small',`data-e="${escape(e.id)}"`)}</div>
@@ -315,6 +315,7 @@ document.addEventListener('click',ev=>{
  if(a==='bench-entry'){recordBenchEntry(s);return;}
  if(a==='smith-entry-home'){recordSmithEntry(openChestPreset());return;}
  if(a==='smith-entry'){recordSmithEntry(s);return;}
+ if(a==='dead-stop-plan'){if(s&&M.refreshDeadStopPlan(s)){save();renderSession();renderViews();notice('Carichi Dead Stop aggiornati. Serie registrate e timer conservati.');}else notice('Carichi già aggiornati o modificati manualmente.');return;}
  if(a==='chest-new'){if(confirm('Aprire una nuova scheda con i carichi aggiornati? La sessione precedente resta salvata tra le bozze.'))openChestPreset(true);return;}
  if(a==='refresh-app'){refreshApp();return;}
  if(a==='open-shortcuts'){location.href='shortcuts://';return;}
