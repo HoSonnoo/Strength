@@ -157,6 +157,63 @@ function applySmithEntry(s,data,replaceActual=false){
  }
  return {exercise:e,first,alreadyRecorded:priorDone,recorded:entries.length};
 }
+// Main Smith bench: private import of warmups and working sets, using total plates.
+function parseBenchEntry(code){
+ const parts=String(code??'').trim().split(';').map(x=>x.trim().replace(',','.'));
+ if(parts.length!==11||parts.some(x=>!/^\d+(?:\.\d+)?$/.test(x)))throw Error('Formato: kg;rip;kg;rip;kg;rip;RIR;kg;rip;RIR;kg prossime serie.');
+ const n=parts.map(Number);
+ const warmups=[{kg:n[0],reps:n[1],rir:''},{kg:n[2],reps:n[3],rir:''}];
+ const entries=[{kg:n[4],reps:n[5],rir:n[6]},{kg:n[7],reps:n[8],rir:n[9]}];
+ if([...warmups,...entries].some(x=>x.kg<0||x.kg>1000||!Number.isInteger(x.reps)||x.reps<1||x.reps>100||x.rir!==''&&(x.rir<0||x.rir>20))||n[10]<0||n[10]>1000)throw Error('Controlla i valori inseriti.');
+ return {warmups,entries,nextKg:n[10]};
+}
+function mainBench(s){return s.exercises.find(e=>['panca piana al multipower','panca piana al multi','panca piana','panca piana bilanciere'].includes(normalize(e.name)));}
+function benchConflicts(s,data){
+ const e=mainBench(s);if(!e)return [];
+ const out=[];
+ for(const [kind,rows,prefix] of [['warmup',data.warmups,'A'],['work',data.entries,'S']]){
+  const sets=e.sets.filter(x=>x.kind===kind);
+  rows.forEach((v,i)=>{const x=sets[i];if(x?.status==='done'&&(x.kg!==v.kg||x.reps!==v.reps||(v.rir!==''&&x.rir!==v.rir)))out.push(prefix+(i+1));});
+ }
+ return out;
+}
+function applyBenchEntry(s,data,replaceActual=false){
+ const conflicts=benchConflicts(s,data);
+ if(conflicts.length&&!replaceActual)throw Error('Dati diversi nelle serie '+conflicts.join(', ')+'.');
+ let e=mainBench(s);
+ if(!e){e=newExercise('Panca piana al multipower',[],'Petto');s.exercises.unshift(e);}
+ const wasFree=normalize(e.name)==='panca piana'||normalize(e.name)==='panca piana bilanciere';
+ e.name='Panca piana al multipower';e.group='Petto';e.step=5;
+ if(wasFree||!e.note.includes('dischi totali'))e.note='Dischi totali, escluso il carrello; per lato = metà. Movimento completo controllato e concentrica esplosiva. Fermi simmetrici; recupero allenante 240 s.';
+ const warm=e.sets.filter(x=>x.kind==='warmup'),work=e.sets.filter(x=>x.kind==='work');
+ const restWarm=[90,120],targetRirs=[3,3,2,2];
+ for(let i=0;i<data.warmups.length;i++){
+  const v=data.warmups[i],x=warm[i]??emptySet({reps:v.reps,rest:restWarm[i]},0,'warmup');
+  const done=x.status==='done';
+  Object.assign(x,{kind:'warmup',targetKg:v.kg,targetReps:v.reps,targetRir:'',kg:v.kg,reps:v.reps,rir:done?x.rir:'',status:'done',rest:done?x.rest:restWarm[i]});
+  if(!done)x.actual=null;
+  warm[i]=x;
+ }
+ // Only drop obsolete, untouched planned warmups from the old bench.
+ const keptWarm=warm.filter((x,i)=>i<data.warmups.length||x.status!=='pending'||x.actual!=null||x.rir!==''||x.kg!==x.targetKg||x.reps!==x.targetReps||s.timer?.setId===x.id);
+ for(let i=0;i<Math.max(4,data.entries.length);i++){
+  let x=work[i];if(!x){x=emptySet({reps:3,rir:[targetRirs[i]??2],rest:240},0,'work');work[i]=x;}
+  if(i<data.entries.length){
+   const v=data.entries[i],done=x.status==='done';
+   Object.assign(x,{targetKg:v.kg,targetReps:3,targetRir:targetRirs[i]??2,kg:v.kg,reps:v.reps,rir:v.rir,status:'done',rest:done?x.rest:240});
+   if(!done)x.actual=null;
+  }else if(x.status==='pending'){
+   const pristine=(x.kg===''||x.kg===x.targetKg)&&(x.reps===''||x.reps===x.targetReps)&&x.rir===''&&x.actual==null;
+   x.targetKg=data.nextKg;x.targetReps=3;x.targetRir=targetRirs[i]??2;
+   if(pristine){x.kg=data.nextKg;x.reps=3;x.rest=240;}
+  }
+ }
+ e.sets=[...keptWarm,...work];
+ const latest=work[data.entries.length-1];
+ // Preserve the most recent recovery if already running. Don't fabricate an elapsed recovery.
+ if(s.timer?.setId&&e.sets.some(x=>x.id===s.timer.setId)&&s.timer.setId!==latest.id)s.timer=null;
+ return {exercise:e,recorded:data.warmups.length+data.entries.length};
+}
 const isNum=(v)=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
 const isDone=x=>x?.status==='done'&&isNum(x.kg)&&Number.isInteger(x.reps)&&x.reps>0&&(isNum(x.rir)||x.kind==='warmup'&&x.rir==='');
 const workSets=e=>e.sets.filter(x=>x.kind!=='warmup'&&isDone(x));
@@ -254,5 +311,5 @@ function report(s){
  for(let e of s.exercises){if(!e.sets.some(isDone))continue;rows.push('\n'+e.name+' ('+e.group+')');e.sets.forEach((x,i)=>rows.push('S'+(i+1)+(x.kind==='warmup'?' [Avvicinamento]':'')+': '+(isDone(x)?`${x.kg} kg × ${x.reps} | RIR ${x.rir===''?'non rilevato':x.rir} | Recupero indicato ${x.rest}s${x.actual!=null?' | Recupero misurato '+x.actual+'s':''}`:x.status==='skip'?'Non eseguita':'Non confermata')));if(e.note)rows.push('Note: '+e.note);}
  if(s.note)rows.push('\nNote sessione: '+s.note);return rows.join('\n');
 }
-return {categories,library,normalize,clone,localDate,uid,classify,lookup,emptySet,newExercise,newSession,chestPreset,refreshChestDraft,parseSmithEntry,smithExercise,smithConflicts,applySmithEntry,doneCount,totalCount,workingCount,workSets,isDone,groupsFor,titleFor,validSession,validDb,freshDb,migrate,migrateSession,finalize,repeat,suggestion,progress,report,hasData,latest};
+return {categories,library,normalize,clone,localDate,uid,classify,lookup,emptySet,newExercise,newSession,chestPreset,refreshChestDraft,parseSmithEntry,smithExercise,smithConflicts,applySmithEntry,parseBenchEntry,mainBench,benchConflicts,applyBenchEntry,doneCount,totalCount,workingCount,workSets,isDone,groupsFor,titleFor,validSession,validDb,freshDb,migrate,migrateSession,finalize,repeat,suggestion,progress,report,hasData,latest};
 })();

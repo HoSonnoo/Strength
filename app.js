@@ -3,7 +3,7 @@
 'use strict';
 const M=StrengthModel,$=id=>document.getElementById(id);
 const KEY='strength-tracker-free-v3',OLD='strength-tracker-pwa-1';
-const APP_VERSION='2.7';
+const APP_VERSION='2.8';
 let db=M.freshDb(),blocked=false,persist=true;
 try{
  let raw=localStorage.getItem(KEY);
@@ -50,7 +50,7 @@ function renderHome(){
  <div class="stat-grid two"><div class="card stat"><span>Ultimi 7 giorni</span><strong>${week.sessionCount}</strong><small>allenamenti</small></div><div class="card stat"><span>Serie allenanti</span><strong>${week.totalSets}</strong><small>ultimi 7 giorni</small></div></div>
  ${a?draftCard(a):`<div class="card hero"><span class="kicker">ALLENAMENTO LIBERO</span><h2>Inizia quando vuoi.</h2><p class="muted">Aggiungi gli esercizi, registra le serie. I gruppi muscolari verranno riconosciuti automaticamente.</p>${action('new',icon('plus')+' Inizia allenamento','primary wide')}</div>`}
  ${a?action('new',icon('plus')+' Nuovo allenamento','secondary wide'):''}
- <div class="card hero"><span class="kicker">SCHEDA AGGIORNATA</span><h2>Petto · Strength &amp; Power</h2><p class="muted">4 esercizi · 14 serie allenanti + 6 avvicinamenti.</p><p style="margin-top:8px;font-weight:650">Avvicinamento panca: 60 / 70 / 80 kg</p><p class="muted">Panca: 85 / 85 / 87,5 / 87,5 kg</p><p class="muted">Pin Press al multipower: carico espresso in dischi totali.</p>${action('chest-preset',icon('workout')+' Apri scheda petto','primary wide')}${action('smith-entry-home','Importa serie multipower','secondary wide','style="margin-top:8px"')}${db.drafts.some(x=>x.preset==='chest-strength')?action('chest-new','Crea nuova scheda aggiornata','secondary wide','style="margin-top:8px"'):''}</div>
+ <div class="card hero"><span class="kicker">SCHEDA AGGIORNATA</span><h2>Petto · Strength &amp; Power</h2><p class="muted">4 esercizi · 14 serie allenanti + 6 avvicinamenti.</p><p style="margin-top:8px;font-weight:650">Avvicinamento panca: 60 / 70 / 80 kg</p><p class="muted">Panca: 85 / 85 / 87,5 / 87,5 kg</p><p class="muted">Pin Press al multipower: carico espresso in dischi totali.</p>${action('chest-preset',icon('workout')+' Apri scheda petto','primary wide')}${action('bench-entry-home','Importa panca al multipower','secondary wide','style="margin-top:8px"')}${action('smith-entry-home','Importa Dead Stop multipower','secondary wide','style="margin-top:8px"')}${db.drafts.some(x=>x.preset==='chest-strength')?action('chest-new','Crea nuova scheda aggiornata','secondary wide','style="margin-top:8px"'):''}</div>
  ${others.length?'<h2 class="section-title">Altre sessioni in corso</h2>'+others.map(draftCard).join(''):''}
  <div class="row section-title"><h2>Ultima sessione</h2>${action('go-history','Vedi tutto','quiet small')}</div>
  ${last?historyCard(last)+action('repeat','Ripeti questa scheda','secondary wide',`data-id="${escape(last.id)}"`):'<div class="empty">Nessun allenamento concluso. Il tuo storico inizierà qui.</div>'}
@@ -105,8 +105,9 @@ function renderSession(){
  ${collapsed.has(e.id)?'':`<div class="exercise-body">
  ${last.length?`<div class="last-info"><span class="kicker">ULTIMA SEDUTA · ${date(previous.session.date)}</span><span>${last.slice(0,6).map(x=>`${fmt(x.kg)} × ${x.reps} · RIR ${x.rir}`).join(' / ')}${last.length>6?' …':''}</span></div>`:''}
  ${s.preset==='chest-strength'&&e.note?`<p class="muted small" style="margin-bottom:10px">${escape(e.note)}</p><p class="muted tiny" style="margin-bottom:8px">Kg e ripetizioni proposti sono modificabili. Registra il RIR effettivo e conferma con ✓.</p>`:''}
+ ${M.mainBench(s)?.id===e.id?action('bench-entry','Importa panca al multipower','secondary small','style="margin-bottom:10px"'):''}
  ${(e.name==='Dead Stop Bench Press al multipower'||e.name==='Dead Stop Bench Press')&&s.preset==='chest-strength'?action('smith-entry','Importa serie multipower','secondary small','style="margin-bottom:10px"'):''}
- <div class="set-table"><div class="set-row table-head"><span>S</span><span>${e.name==='Dead Stop Bench Press al multipower'?'Kg dischi':e.name==='Distensioni inclinate con manubri'?'Kg/man.':e.name==='Croci ai cavi'?'Kg/lato':'Kg'}</span><span>Rip.</span><span>RIR</span><span>Rec(s)</span><span>✓</span></div>
+ <div class="set-table"><div class="set-row table-head"><span>S</span><span>${(e.name==='Dead Stop Bench Press al multipower'||e.name==='Panca piana al multipower')?'Kg dischi':e.name==='Distensioni inclinate con manubri'?'Kg/man.':e.name==='Croci ai cavi'?'Kg/lato':'Kg'}</span><span>Rip.</span><span>RIR</span><span>Rec(s)</span><span>✓</span></div>
  ${e.sets.map((x,j)=>renderSet(s,e,x,j,next)).join('')}</div>
  <div class="actions add-actions">${action('add-set','+ Serie','secondary small',`data-e="${escape(e.id)}"`)}${action('add-warmup','+ Avvicinamento','quiet small',`data-e="${escape(e.id)}"`)}</div>
  <details class="exercise-options"><summary>Impostazioni esercizio</summary><label>Gruppo muscolare<select data-field="group" data-e="${escape(e.id)}">${M.categories.map(g=>`<option ${g===e.group?'selected':''}>${escape(g)}</option>`).join('')}</select></label><label>Note tecniche<input data-field="note" data-e="${escape(e.id)}" value="${escape(e.note)}" placeholder="Aggiungi una nota"></label><div class="actions">${action('move-up','↑ Sposta','secondary small',`data-e="${escape(e.id)}" ${i===0?'disabled':''}`)}${action('move-down','↓ Sposta','secondary small',`data-e="${escape(e.id)}" ${i===s.exercises.length-1?'disabled':''}`)}${action('remove-ex','Rimuovi esercizio','danger quiet small',`data-e="${escape(e.id)}"`)}</div></details>
@@ -132,6 +133,22 @@ function newWorkout(from){
  let s=from?M.repeat(from):M.newSession();db.drafts.push(s);openWorkout(s);
 }
 function openChestPreset(forceNew=false){let s=forceNew?null:(active()?.preset==='chest-strength'?active():db.drafts.filter(x=>x.preset==='chest-strength').at(-1));if(!s){s=M.chestPreset();db.drafts.push(s);}openWorkout(s);return s;}
+function recordBenchEntry(s){
+ const raw=prompt('Incolla il codice delle due serie di avvicinamento, delle due allenanti e del carico successivo.','');
+ if(raw==null||!raw.trim())return;
+ try{
+  const data=M.parseBenchEntry(raw),today=M.localDate();
+  let selected=s&&s.date===today?s:db.drafts.find(x=>x.date===today&&M.mainBench(x))??db.drafts.find(x=>x.date===today&&x.preset==='chest-strength');
+  const isNew=!selected;if(isNew)selected=M.chestPreset();
+  const conflicts=M.benchConflicts(selected,data),existing=M.mainBench(selected);
+  const rows=[...data.warmups.map((v,i)=>'A'+(i+1)+': '+fmt(v.kg/2)+' kg/lato × '+v.reps),...data.entries.map((v,i)=>'S'+(i+1)+': '+fmt(v.kg/2)+' kg/lato × '+v.reps+' · RIR '+fmt(v.rir))].join('\n');
+  const message='Panca piana al multipower · '+date(selected.date)+(isNew?' (nuova sessione)':'')+'\n'+rows+'\nProssime serie: '+fmt(data.nextKg/2)+' kg/lato. Confermi?'+(conflicts.length?' Corregge '+conflicts.join(', ')+'.':'')+(existing&&existing.name!=='Panca piana al multipower'?' Conferma che le serie di questa panca sono al multipower.':'');
+  if(!confirm(message))return;
+  const result=M.applyBenchEntry(selected,data,conflicts.length>0);
+  if(isNew)db.drafts.push(selected);
+  const ok=save();openWorkout(selected);collapsed.delete(result.exercise.id);renderSession();notice(ok?'4 serie importate. Recupero misurato non inventato; avvia il timer se necessario.':'Salvataggio locale non disponibile. Esporta un backup.');
+ }catch(err){notice(err.message||'Impossibile importare la panca.');}
+}
 function recordSmithEntry(s){
  if(!s||!M.smithExercise(s)){notice('Apri la scheda petto con il Dead Stop Bench Press.');return;}
  const raw=prompt('Incolla il codice delle serie: kg totali; ripetizioni; RIR per ogni serie; kg prossime serie.','');
@@ -294,6 +311,8 @@ document.addEventListener('click',ev=>{
  let b=ev.target.closest('[data-action]');if(!b||b.disabled)return;let a=b.dataset.action,s=active(),e=s?.exercises.find(x=>x.id===b.dataset.e),x=e?.sets.find(x=>x.id===b.dataset.set),id=b.dataset.id;
  if(a==='new'){newWorkout();return;}
  if(a==='chest-preset'){openChestPreset();return;}
+ if(a==='bench-entry-home'){recordBenchEntry(s);return;}
+ if(a==='bench-entry'){recordBenchEntry(s);return;}
  if(a==='smith-entry-home'){recordSmithEntry(openChestPreset());return;}
  if(a==='smith-entry'){recordSmithEntry(s);return;}
  if(a==='chest-new'){if(confirm('Aprire una nuova scheda con i carichi aggiornati? La sessione precedente resta salvata tra le bozze.'))openChestPreset(true);return;}

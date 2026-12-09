@@ -1,5 +1,5 @@
-const CACHE='strength-tracker-v11-smith-batch';
-const ASSETS=['./','./index.html','./style.css?v=2.7','./model.js?v=2.7','./app.js?v=2.7','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const CACHE='strength-tracker-v12-bench-import';
+const ASSETS=['./','./index.html','./style.css?v=2.8','./model.js?v=2.8','./app.js?v=2.8','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 const INDEX=new URL('./index.html',self.registration.scope).href;
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(a=>new Request(new URL(a,self.registration.scope).href,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE&&k.startsWith('strength-tracker-')).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

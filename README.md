@@ -24,3 +24,6 @@ An installed web app cannot create an ActivityKit Live Activity. To use the iPho
 
 ## Local set import (2.7)
 The chest workout offers **Importa serie multipower**. Paste semicolon-delimited triples (total plate kg, actual reps, RIR) for the first one to four working sets, followed by the proposed total kg for remaining sets. Confirm the preview before applying. Existing conflicting results require confirmation; measured rests are not fabricated, unrelated exercises and history are untouched. Workout results stay on the device, not in the repository.
+
+## Main Smith bench import (2.8)
+The chest workout offers **Importa panca al multipower** for two warmups and two working sets. Paste total plate kilograms and actual reps for both warmups, then total kilograms, reps and RIR for both working sets, then the planned total kilograms for the remaining sets, semicolon-separated. The import is applied locally to today's session after confirmation, with a separate exercise name from free bench press. No personal results or measured recovery times are invented or shipped in the source.
