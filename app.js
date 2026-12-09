@@ -3,7 +3,7 @@
 'use strict';
 const M=StrengthModel,$=id=>document.getElementById(id);
 const KEY='strength-tracker-free-v3',OLD='strength-tracker-pwa-1';
-const APP_VERSION='2.10';
+const APP_VERSION='2.11';
 let db=M.freshDb(),blocked=false,persist=true;
 try{
  let raw=localStorage.getItem(KEY);
@@ -288,28 +288,51 @@ function mark(e,x){
 function downloadBackup(){
  const data=JSON.stringify(db,null,2);let url=URL.createObjectURL(new Blob([data],{type:'application/json'}));let a=document.createElement('a');a.href=url;a.download='strength-backup-'+M.localDate()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
-function importSessionPatch(){
- const raw=prompt('Incolla il codice di aggiornamento dell’allenamento.','');
- if(!raw?.trim())return;
+// Text and file import share the same validated, local-only merge.
+function showPatchImport(){
+ $('patchText').value='';$('patchStatus').textContent='';
+ if(!$('patchDialog').open)$('patchDialog').showModal();
+}
+function selectPatchSession(patch){
+ const a=active(),matches=db.drafts.filter(s=>s.date===patch.date);
+ const related=s=>s.exercises.some(e=>patch.exercises.some(p=>M.normalize(p.name)===M.normalize(e.name)));
+ if(a?.date===patch.date&&related(a))return a;
+ const likely=matches.filter(related);
+ if(likely.length===1)return likely[0];
+ if(matches.length===1)return matches[0];
+ throw Error('Apri la sessione in corso della data '+date(patch.date)+'. Nessuna sessione verrà duplicata.');
+}
+function importSessionPatch(raw){
  try{
-  const patch=M.parseSessionPatch(raw),a=active();
-  let candidates=db.drafts.filter(s=>s.date===patch.date);
-  let selected=a?.date===patch.date?a:candidates.length===1?candidates[0]:null;
-  if(!selected)throw Error('Apri prima la sessione in corso della data indicata. Non verrà creata una copia.');
-  const result=M.applySessionPatch(selected,patch);
-  const msg='Aggiornare '+M.titleFor(selected)+' del '+date(selected.date)+'? '+result.changes.length+' serie effettive. Le altre serie restano intatte.'+(result.conflicts.length?' Corregge valori già registrati in: '+result.conflicts.join(', ')+'.':'');
-  if(!confirm(msg))return;
+  if(typeof raw!=='string'||!raw.trim())throw Error('Incolla il codice oppure scegli il file JSON.');
+  let patch;
+  try{patch=M.parseSessionPatch(raw.trim().replace(/^\uFEFF/,''));}catch(err){throw Error('Codice non valido: '+(err.message||'verifica di aver copiato tutto.'));}
+  const selected=selectPatchSession(patch),result=M.applySessionPatch(selected,patch);
+  const msg='Aggiornare '+M.titleFor(selected)+' del '+date(selected.date)+'? '+result.changes.length+' serie indicate. Le altre serie restano intatte.'+(result.conflicts.length?' Corregge valori già registrati in: '+result.conflicts.join(', ')+'.':'');
+  if(!confirm(msg)){$('patchStatus').textContent='Importazione annullata; nessun dato modificato.';return false;}
   const merged=result.session??M.applySessionPatch(selected,patch,true).session;
   const old=db.drafts,oldActive=db.activeId;
   db.drafts=db.drafts.map(s=>s.id===selected.id?merged:s);db.activeId=merged.id;
-  if(!save()){db.drafts=old;db.activeId=oldActive;notice('Salvataggio non disponibile. Dati precedenti conservati.');return;}
-  openWorkout(merged);notice('Sessione aggiornata senza duplicati. '+M.doneCount(merged)+' serie effettive.');
- }catch(err){notice(err.message||'Codice non valido. Nessun dato modificato.');}
+  if(!save()){db.drafts=old;db.activeId=oldActive;throw Error('Salvataggio non disponibile. Dati precedenti conservati.');}
+  if($('patchDialog').open)$('patchDialog').close();
+  openWorkout(merged);
+  notice('Sessione aggiornata senza duplicati. '+M.doneCount(merged)+' serie effettive.');
+  return true;
+ }catch(err){
+  if(!$('patchDialog').open)$('patchDialog').showModal();
+  $('patchStatus').textContent=err.message||'Importazione non riuscita. Nessun dato modificato.';
+  return false;
+ }
+}
+async function loadPatchFile(file){
+ if(!file)return;
+ try{const raw=await file.text();$('patchText').value=raw;importSessionPatch(raw);}
+ catch(err){$('patchStatus').textContent='Impossibile leggere il file. Selezionalo di nuovo.';}
 }
 async function importBackup(file){
  if(!file)return;
  try{
-  let incoming=M.migrate(JSON.parse(await file.text())),n=0,skips=0;
+  const raw=await file.text();const parsed=JSON.parse(raw);if(parsed?.type==='strength-update'){importSessionPatch(raw);return;}let incoming=M.migrate(parsed),n=0,skips=0;
   if(!M.validDb(incoming))throw Error('bad backup');
   for(let h of incoming.history){if(db.history.some(x=>x.id===h.id)){skips++;continue;}db.history.push(M.clone(h));n++;}
   for(let d of incoming.drafts){if(db.drafts.some(x=>x.id===d.id)||db.history.some(x=>x.id===d.id)){skips++;continue;}db.drafts.push(M.clone(d));n++;}
@@ -330,7 +353,10 @@ $('nav').addEventListener('click',ev=>{let b=ev.target.closest('[data-tab]');if(
 document.addEventListener('click',ev=>{
  let b=ev.target.closest('[data-action]');if(!b||b.disabled)return;let a=b.dataset.action,s=active(),e=s?.exercises.find(x=>x.id===b.dataset.e),x=e?.sets.find(x=>x.id===b.dataset.set),id=b.dataset.id;
  if(a==='new'){newWorkout();return;}
- if(a==='session-patch'){importSessionPatch();return;}
+ if(a==='session-patch'){showPatchImport();return;}
+ if(a==='patch-apply'){importSessionPatch($('patchText').value);return;}
+ if(a==='patch-file'){$('patchFile').click();return;}
+ if(a==='patch-close'){$('patchDialog').close();return;}
  if(a==='chest-preset'){openChestPreset();return;}
  if(a==='bench-entry-home'){recordBenchEntry(s);return;}
  if(a==='bench-entry'){recordBenchEntry(s);return;}
@@ -391,6 +417,7 @@ $('sessionNote').addEventListener('input',()=>{let s=active();if(s){s.note=$('se
 $('sessionDate').addEventListener('change',()=>{let s=active(),v=$('sessionDate').value;if(s&&/^\d{4}-\d{2}-\d{2}$/.test(v)){s.date=v;save();}});
 $('searchExercise').addEventListener('input',renderPicker);
 $('backupFile').addEventListener('change',async()=>{await importBackup($('backupFile').files[0]);$('backupFile').value='';});
+$('patchFile').addEventListener('change',async()=>{await loadPatchFile($('patchFile').files[0]);$('patchFile').value='';});
 document.addEventListener('change',ev=>{let t=ev.target;if(t.id==='historyFilter'){filterHistory=t.value;renderHistory();}if(t.id==='progressFilter'){filterProgress=t.value;progressExercise='';renderProgress();}if(t.id==='exerciseFilter'){progressExercise=t.value;renderProgress();}});
 $('workoutDialog').addEventListener('close',()=>{save();renderViews();});
 let lastVersionCheck=0;

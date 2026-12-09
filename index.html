@@ -10,13 +10,13 @@
 <link rel="apple-touch-icon" href="./icon-192.png">
 <link rel="icon" href="./icon-192.png">
 <title>Strength Tracker</title>
-<link rel="stylesheet" href="./style.css?v=2.10">
-<script defer src="./model.js?v=2.10"></script>
-<script defer src="./app.js?v=2.10"></script>
+<link rel="stylesheet" href="./style.css?v=2.11">
+<script defer src="./model.js?v=2.11"></script>
+<script defer src="./app.js?v=2.11"></script>
 </head>
 <body>
 <main class="shell">
-<div class="topline"><span class="brand-mark">S<span>.</span></span><span class="muted small">STRENGTH TRACKER</span><span class="version">2.10</span></div>
+<div class="topline"><span class="brand-mark">S<span>.</span></span><span class="muted small">STRENGTH TRACKER</span><span class="version">2.11</span></div>
 <p id="storageWarning" class="warning" role="alert" hidden></p>
 <div id="appUpdate" class="card" hidden><p id="appUpdateMessage" class="muted" role="status"></p><button class="primary wide" style="margin-top:10px" data-action="refresh-app">Aggiorna app</button></div>
 <div style="display:flex;justify-content:flex-end;margin:-14px 0 8px"><button class="quiet small" data-action="refresh-app" aria-label="Ricarica la versione più recente">Aggiorna app ↻</button></div>
@@ -69,4 +69,5 @@
 <dialog id="detailDialog" class="full-dialog" aria-label="Riepilogo allenamento">
 <div class="dialog-layout"><header class="dialog-head"><div class="row"><button class="round" data-action="close-detail" aria-label="Indietro">‹</button><div class="flex"><span class="kicker">SESSIONE CONCLUSA</span><h2 id="detailTitle"></h2></div></div><p id="detailNotice" class="dialog-notice" role="status" hidden></p></header><div id="detailBody" class="dialog-scroll"></div></div>
 </dialog>
+<dialog id="patchDialog" class="sheet-dialog" aria-label="Importa aggiornamento sessione"><div class="dialog-layout"><header class="dialog-head"><div class="row"><h2>Importa aggiornamento</h2><button class="quiet small" data-action="patch-close">Chiudi</button></div><p class="muted small">Aggiorna la sessione in corso senza duplicarla. Puoi usare il file JSON oppure incollare il codice.</p></header><div class="dialog-scroll"><button class="primary wide" data-action="patch-file">Scegli file JSON</button><input id="patchFile" type="file" accept=".json,application/json,text/plain" hidden><label>Oppure incolla il codice<textarea id="patchText" rows="5" spellcheck="false" autocapitalize="off" placeholder="Incolla il codice completo…"></textarea></label><p id="patchStatus" class="warning patch-status" role="alert"></p><button class="primary wide" data-action="patch-apply">Applica aggiornamento</button></div></div></dialog>
 </body></html>
