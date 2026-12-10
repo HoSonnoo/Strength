@@ -268,7 +268,7 @@ function applySessionPatch(s,p,allowConflict=false){
   let e=copy.exercises.find(x=>normalize(x.name)===n);
   if(!e){
    // A substitution must never relabel logged sets belonging to a different exercise.
-   e=copy.exercises.find(x=>aliases.includes(normalize(x.name))&&x.sets.every(y=>y.status==='pending'&&y.actual==null&&copy.timer?.setId!==y.id));
+   e=copy.exercises.find(x=>aliases.includes(normalize(x.name))&&x.sets.every(y=>(y.status==='pending'||y.status==='skip')&&y.actual==null&&copy.timer?.setId!==y.id));
    if(e){e.name=item.name;e.group=item.group;e.note=item.note??'';e.step=lookup(item.name).step??2.5;
     // Unused targets belong to the old exercise; reset only that unused exercise.
     e.sets=[];
@@ -302,6 +302,25 @@ function applySessionPatch(s,p,allowConflict=false){
  if(!validSession(copy))throw Error('Aggiornamento non valido: dati originali conservati.');
  if(conflicts.length&&!allowConflict)return {conflicts,changes,session:null};
  return {conflicts,changes,session:copy};
+}
+function patchCandidates(db,p){
+ const related=s=>s.exercises.some(e=>p.exercises.some(x=>normalize(x.name)===normalize(e.name)||(x.aliases??[]).some(a=>normalize(a)===normalize(e.name))));
+ const rows=[...db.drafts.map(session=>({session,source:'draft'})),...db.history.filter(h=>!db.drafts.some(d=>d.id===h.id)).map(session=>({session,source:'history'}))];
+ return rows.filter(x=>x.session.date===p.date||related(x.session)||x.session.id===db.activeId)
+  .sort((a,b)=>Number(b.session.date===p.date)-Number(a.session.date===p.date)||Number(related(b.session))-Number(related(a.session))||Number(b.session.id===db.activeId)-Number(a.session.id===db.activeId)||b.session.date.localeCompare(a.session.date))
+  .map(x=>({...x,exact:x.session.date===p.date,related:related(x.session)}));
+}
+function mergePatchTarget(target,p,allowConflict=false,correctDate=false){
+ if(target.session.date!==p.date&&!correctDate)throw Error('Conferma prima la correzione della data.');
+ const base=clone(target.session);
+ if(correctDate)base.date=p.date;
+ const result=applySessionPatch(base,p,allowConflict);
+ if(result.session&&target.source==='history'){
+  result.session.timer=null;
+  for(const e of result.session.exercises)for(const x of e.sets)if(x.status==='pending')x.status='skip';
+  if(!validSession(result.session))throw Error('Archivio non valido dopo aggiornamento.');
+ }
+ return result;
 }
 const isNum=(v)=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
 const isDone=x=>x?.status==='done'&&isNum(x.kg)&&Number.isInteger(x.reps)&&x.reps>0&&(isNum(x.rir)||x.kind==='warmup'&&x.rir==='');
@@ -400,5 +419,5 @@ function report(s){
  for(let e of s.exercises){if(!e.sets.some(isDone))continue;rows.push('\n'+e.name+' ('+e.group+')');e.sets.forEach((x,i)=>rows.push('S'+(i+1)+(x.kind==='warmup'?' [Avvicinamento]':'')+': '+(isDone(x)?`${x.kg} kg × ${x.reps}${x.partialReps?` + ${x.partialReps} parziale`:''} | RIR ${x.rir===''?'non rilevato':x.rir} | Recupero indicato ${x.rest}s${x.actual!=null?' | Recupero misurato '+x.actual+'s':''}`:x.status==='skip'?'Non eseguita':'Non confermata')));if(e.note)rows.push('Note: '+e.note);}
  if(s.note)rows.push('\nNote sessione: '+s.note);return rows.join('\n');
 }
-return {categories,library,normalize,clone,localDate,uid,classify,lookup,emptySet,newExercise,newSession,chestPreset,refreshChestDraft,refreshDeadStopPlan,parseSmithEntry,smithExercise,smithConflicts,applySmithEntry,parseBenchEntry,mainBench,benchConflicts,applyBenchEntry,parseSessionPatch,applySessionPatch,doneCount,totalCount,workingCount,workSets,isDone,groupsFor,titleFor,validSession,validDb,freshDb,migrate,migrateSession,finalize,repeat,suggestion,progress,report,hasData,latest};
+return {categories,library,normalize,clone,localDate,uid,classify,lookup,emptySet,newExercise,newSession,chestPreset,refreshChestDraft,refreshDeadStopPlan,parseSmithEntry,smithExercise,smithConflicts,applySmithEntry,parseBenchEntry,mainBench,benchConflicts,applyBenchEntry,parseSessionPatch,applySessionPatch,patchCandidates,mergePatchTarget,doneCount,totalCount,workingCount,workSets,isDone,groupsFor,titleFor,validSession,validDb,freshDb,migrate,migrateSession,finalize,repeat,suggestion,progress,report,hasData,latest};
 })();

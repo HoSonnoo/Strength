@@ -3,7 +3,7 @@
 'use strict';
 const M=StrengthModel,$=id=>document.getElementById(id);
 const KEY='strength-tracker-free-v3',OLD='strength-tracker-pwa-1';
-const APP_VERSION='2.11';
+const APP_VERSION='2.12';
 let db=M.freshDb(),blocked=false,persist=true;
 try{
  let raw=localStorage.getItem(KEY);
@@ -50,7 +50,7 @@ function renderHome(){
  <div class="stat-grid two"><div class="card stat"><span>Ultimi 7 giorni</span><strong>${week.sessionCount}</strong><small>allenamenti</small></div><div class="card stat"><span>Serie allenanti</span><strong>${week.totalSets}</strong><small>ultimi 7 giorni</small></div></div>
  ${a?draftCard(a):`<div class="card hero"><span class="kicker">ALLENAMENTO LIBERO</span><h2>Inizia quando vuoi.</h2><p class="muted">Aggiungi gli esercizi, registra le serie. I gruppi muscolari verranno riconosciuti automaticamente.</p>${action('new',icon('plus')+' Inizia allenamento','primary wide')}</div>`}
  ${a?action('new',icon('plus')+' Nuovo allenamento','secondary wide'):''}
- ${a?action('session-patch','Importa aggiornamento sessione','secondary wide','style="margin-top:8px"'):''}
+ ${action('session-patch','Importa aggiornamento sessione','secondary wide','style="margin-top:8px"')}
  <div class="card hero"><span class="kicker">SCHEDA AGGIORNATA</span><h2>Petto · Strength &amp; Power</h2><p class="muted">4 esercizi · 14 serie allenanti + 6 avvicinamenti.</p><p style="margin-top:8px;font-weight:650">Avvicinamento panca: 60 / 70 / 80 kg</p><p class="muted">Panca: 85 / 85 / 87,5 / 87,5 kg</p><p class="muted">Dead Stop: 80 kg totali (40/lato); avvicinamenti 50 e 70 kg totali.</p>${action('chest-preset',icon('workout')+' Apri scheda petto','primary wide')}${action('bench-entry-home','Importa panca al multipower','secondary wide','style="margin-top:8px"')}${action('smith-entry-home','Importa Dead Stop multipower','secondary wide','style="margin-top:8px"')}${db.drafts.some(x=>x.preset==='chest-strength')?action('chest-new','Crea nuova scheda aggiornata','secondary wide','style="margin-top:8px"'):''}</div>
  ${others.length?'<h2 class="section-title">Altre sessioni in corso</h2>'+others.map(draftCard).join(''):''}
  <div class="row section-title"><h2>Ultima sessione</h2>${action('go-history','Vedi tutto','quiet small')}</div>
@@ -63,7 +63,7 @@ function groupOptions(selected){return `<option value="all" ${selected==='all'?'
 function renderHistory(){
  if(filterHistory!=='all'&&!groupsRecorded().includes(filterHistory))filterHistory='all';
  let list=sortedHistory().filter(s=>filterHistory==='all'||M.groupsFor(s).some(g=>g.group===filterHistory));
- $('historyContent').innerHTML=`<div class="page-head"><div class="kicker">DIARIO</div><h1>Storico</h1><p class="muted">Le sedute che hai realmente concluso.</p></div><select id="historyFilter" aria-label="Filtra storico">${groupOptions(filterHistory)}</select>
+ $('historyContent').innerHTML=`<div class="page-head"><div class="kicker">DIARIO</div><h1>Storico</h1><p class="muted">Le sedute che hai realmente concluso.</p></div>${action('session-patch','Importa aggiornamento sessione','secondary wide','style="margin-bottom:10px"')}<select id="historyFilter" aria-label="Filtra storico">${groupOptions(filterHistory)}</select>
  ${list.length?list.map(historyCard).join(''):'<div class="empty">Nessuna sessione per questo filtro.</div>'}`;
 }
 function barRows(points,kind){
@@ -180,7 +180,7 @@ function openHistory(id){
  $('detailTitle').textContent=M.titleFor(s);$('detailBody').innerHTML=`<div class="row"><span class="kicker">${date(s.date)}</span><span class="muted">${M.workingCount(s)} serie allenanti</span></div>${tags(s)}
  ${s.exercises.map(e=>`<div class="card"><h3>${escape(e.name)}</h3><p class="muted">${escape(e.group)}</p>${e.sets.map((x,j)=>`<div class="logged-set"><span>${x.kind==='warmup'?'A':'S'}${j+1}</span><strong>${M.isDone(x)?`${fmt(x.kg)} kg × ${x.reps}${x.partialReps?' + '+fmt(x.partialReps)+' parz.':''}`:'Non eseguita'}</strong><span>${M.isDone(x)?`RIR ${x.rir===''?'—':x.rir}`:''}</span><span>${M.isDone(x)?`${x.actual!=null?x.actual:x.rest}s`+(x.actual!=null?' mis.':' prev.') :''}</span></div>`).join('')}${e.note?`<p class="muted">${escape(e.note)}</p>`:''}</div>`).join('')}
  ${s.note?`<p class="card">${escape(s.note)}</p>`:''}
- <div class="actions">${action('repeat','Ripeti scheda','primary',`data-id="${escape(id)}"`)}${action('edit-history','Modifica','secondary',`data-id="${escape(id)}"`)}</div>
+ <div class="actions">${action('repeat','Ripeti scheda','primary',`data-id="${escape(id)}"`)}${action('edit-history','Modifica','secondary',`data-id="${escape(id)}"`)}</div>${action('session-patch','Importa aggiornamento sessione','secondary wide','style="margin:8px 0"')}
  <div class="actions">${action('copy-report','Copia per ChatGPT','secondary',`data-id="${escape(id)}"`)}${action('share-report','Condividi','secondary',`data-id="${escape(id)}"`)}</div><textarea id="detailReport" readonly hidden aria-label="Riepilogo"></textarea><p class="muted small">Le sessioni sono locali. Incolla il riepilogo in ChatGPT per renderlo disponibile nella chat.</p>${action('delete-history','Elimina sessione','danger quiet small',`data-id="${escape(id)}"`)}`;
  if(!$('detailDialog').open)$('detailDialog').showModal();
 }
@@ -289,40 +289,99 @@ function downloadBackup(){
  const data=JSON.stringify(db,null,2);let url=URL.createObjectURL(new Blob([data],{type:'application/json'}));let a=document.createElement('a');a.href=url;a.download='strength-backup-'+M.localDate()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
 // Text and file import share the same validated, local-only merge.
+let pendingPatch=null,patchTarget=null;
+function resetPatchChoice(){
+ pendingPatch=null;patchTarget=null;$('patchChoices').replaceChildren();$('patchChoices').hidden=true;$('patchApply').textContent='Cerca sessione';
+}
 function showPatchImport(){
- $('patchText').value='';$('patchStatus').textContent='';
+ $('patchText').value='';$('patchStatus').textContent='';resetPatchChoice();
  if(!$('patchDialog').open)$('patchDialog').showModal();
 }
-function selectPatchSession(patch){
- const a=active(),matches=db.drafts.filter(s=>s.date===patch.date);
- const related=s=>s.exercises.some(e=>patch.exercises.some(p=>M.normalize(p.name)===M.normalize(e.name)));
- if(a?.date===patch.date&&related(a))return a;
- const likely=matches.filter(related);
- if(likely.length===1)return likely[0];
- if(matches.length===1)return matches[0];
- throw Error('Apri la sessione in corso della data '+date(patch.date)+'. Nessuna sessione verrà duplicata.');
+function renderPatchChoices(patch){
+ pendingPatch=patch;const candidates=M.patchCandidates(db,patch);
+ const exact=candidates.filter(x=>x.exact&&x.related),same=candidates.filter(x=>x.exact);
+ patchTarget=exact.length===1?exact[0]:exact.length===0&&same.length===1?same[0]:null;
+ const choices=$('patchChoices');choices.replaceChildren();choices.hidden=false;
+ let label=document.createElement('p');label.className='muted small';
+ label.textContent=candidates.length?'Seleziona l’allenamento del '+date(patch.date)+'. Puoi scegliere anche dallo storico.':'Non ho trovato una sessione compatibile in questo archivio. Apri Strength dalla Home dell’iPhone oppure recupera soltanto i dati presenti nel file.';
+ choices.append(label);
+ for(const candidate of candidates){
+  const s=candidate.session,b=document.createElement('button');b.type='button';b.className='secondary wide patch-choice';b.dataset.action='patch-select';b.dataset.id=s.id;b.dataset.source=candidate.source;
+  b.setAttribute('aria-pressed',String(patchTarget?.session.id===s.id&&patchTarget?.source===candidate.source));
+  const title=document.createElement('strong');title.textContent=M.titleFor(s);
+  const meta=document.createElement('span');meta.className='muted small';
+  meta.textContent=date(s.date)+' · '+(candidate.source==='history'?'Storico':'In corso')+' · '+count(s)+'/'+total(s)+' serie'+(!candidate.exact?' · Data diversa':'');
+  b.append(title,meta);choices.append(b);
+ }
+ if(!same.length){
+  const recover=document.createElement('button');recover.type='button';recover.className='secondary wide patch-choice';recover.dataset.action='patch-recover';
+  recover.textContent='Ripristina dal file (solo dati disponibili)';choices.append(recover);
+ }
+ $('patchApply').textContent='Applica alla sessione selezionata';$('patchStatus').textContent=patchTarget?'':candidates.length?'Seleziona la sessione corretta per continuare.':'Nessuna sessione del '+date(patch.date)+' trovata in questo archivio.';
+}
+function readPatch(raw){
+ if(typeof raw!=='string'||!raw.trim())throw Error('Incolla il codice oppure scegli il file JSON.');
+ try{return M.parseSessionPatch(raw.trim().replace(/^\uFEFF/,''));}catch(err){throw Error('Codice non valido: '+(err.message||'verifica di aver copiato tutto.'));}
 }
 function importSessionPatch(raw){
  try{
-  if(typeof raw!=='string'||!raw.trim())throw Error('Incolla il codice oppure scegli il file JSON.');
-  let patch;
-  try{patch=M.parseSessionPatch(raw.trim().replace(/^\uFEFF/,''));}catch(err){throw Error('Codice non valido: '+(err.message||'verifica di aver copiato tutto.'));}
-  const selected=selectPatchSession(patch),result=M.applySessionPatch(selected,patch);
-  const msg='Aggiornare '+M.titleFor(selected)+' del '+date(selected.date)+'? '+result.changes.length+' serie indicate. Le altre serie restano intatte.'+(result.conflicts.length?' Corregge valori già registrati in: '+result.conflicts.join(', ')+'.':'');
-  if(!confirm(msg)){$('patchStatus').textContent='Importazione annullata; nessun dato modificato.';return false;}
-  const merged=result.session??M.applySessionPatch(selected,patch,true).session;
-  const old=db.drafts,oldActive=db.activeId;
-  db.drafts=db.drafts.map(s=>s.id===selected.id?merged:s);db.activeId=merged.id;
-  if(!save()){db.drafts=old;db.activeId=oldActive;throw Error('Salvataggio non disponibile. Dati precedenti conservati.');}
-  if($('patchDialog').open)$('patchDialog').close();
-  openWorkout(merged);
-  notice('Sessione aggiornata senza duplicati. '+M.doneCount(merged)+' serie effettive.');
-  return true;
+  if(blocked)throw Error('Archivio locale non leggibile. Nessun dato verrà sovrascritto.');
+  const patch=readPatch(raw);
+  if(!$('patchDialog').open)$('patchDialog').showModal();
+  $('patchText').value=raw;renderPatchChoices(patch);
  }catch(err){
   if(!$('patchDialog').open)$('patchDialog').showModal();
-  $('patchStatus').textContent=err.message||'Importazione non riuscita. Nessun dato modificato.';
-  return false;
+  $('patchStatus').textContent=err.message||'Importazione non riuscita.';
  }
+}
+function persistPatchTarget(target,merged){
+ const old={drafts:db.drafts,history:db.history,activeId:db.activeId};
+ if(target.source==='history')db.history=db.history.map(h=>h.id===target.session.id?merged:h);
+ else{db.drafts=db.drafts.map(s=>s.id===target.session.id?merged:s);db.activeId=merged.id;}
+ if(!M.validDb(db)||!save()){
+  db.drafts=old.drafts;db.history=old.history;db.activeId=old.activeId;
+  throw Error('Salvataggio non disponibile. Dati precedenti conservati.');
+ }
+ $('patchDialog').close();
+ if(target.source==='history'){
+  if($('workoutDialog').open)$('workoutDialog').close();
+  setTab('history');openHistory(merged.id);
+ }else{
+  if($('detailDialog').open)$('detailDialog').close();
+  openWorkout(merged);
+ }
+ notice('Sessione aggiornata senza duplicati. '+M.doneCount(merged)+' serie effettive.');
+}
+function applySelectedPatch(){
+ try{
+  const raw=$('patchText').value;
+  if(!pendingPatch){importSessionPatch(raw);return;}
+  const patch=readPatch(raw);
+  if(JSON.stringify(patch)!==JSON.stringify(pendingPatch)){renderPatchChoices(patch);return;}
+  if(!patchTarget)throw Error('Seleziona una sessione prima di applicare.');
+  const target=M.patchCandidates(db,patch).find(x=>x.source===patchTarget.source&&x.session.id===patchTarget.session.id);
+  if(!target)throw Error('La sessione selezionata non è più disponibile. Cerca nuovamente.');
+  const correctDate=target.session.date!==patch.date;
+  if(correctDate&&!confirm('Questa sessione è del '+date(target.session.date)+'. È davvero l’allenamento del '+date(patch.date)+'? Confermando correggerai anche la sua data. Non selezionare un allenamento diverso.'))return;
+  const result=M.mergePatchTarget(target,patch,false,correctDate);
+  const msg='Aggiornare '+M.titleFor(target.session)+' del '+date(patch.date)+' ('+(target.source==='history'?'storico':'sessione in corso')+')? '+result.changes.length+' serie indicate. Le altre serie restano intatte.'+(result.conflicts.length?' Corregge valori già registrati in: '+result.conflicts.join(', ')+'.':'');
+  if(!confirm(msg)){$('patchStatus').textContent='Importazione annullata; nessun dato modificato.';return;}
+  const merged=result.session??M.mergePatchTarget(target,patch,true,correctDate).session;
+  persistPatchTarget(target,merged);
+ }catch(err){$('patchStatus').textContent=err.message||'Aggiornamento non riuscito.';}
+}
+function recoverPatch(){
+ try{
+  if(blocked)throw Error('Archivio non leggibile. Nessun dato verrà sovrascritto.');
+  const patch=readPatch($('patchText').value);
+  if([...db.drafts,...db.history].some(s=>s.date===patch.date))throw Error('Esiste già una sessione in quella data. Selezionala anziché crearne una nuova.');
+  if(!confirm('Usa questa opzione soltanto se l’allenamento originale non è presente. Verrà creata una bozza del '+date(patch.date)+' con le sole serie contenute nel file; le serie non presenti non potranno essere recuperate. Continuare?'))return;
+  let base=M.newSession();base.date=patch.date;base.note='Ripristino parziale da file: dati non presenti nel file non recuperati.';
+  const restored=M.applySessionPatch(base,patch,true).session;
+  const oldDrafts=db.drafts,oldActive=db.activeId;db.drafts=[...db.drafts,restored];db.activeId=restored.id;
+  if(!M.validDb(db)||!save()){db.drafts=oldDrafts;db.activeId=oldActive;throw Error('Impossibile salvare il ripristino.');}
+  $('patchDialog').close();if($('detailDialog').open)$('detailDialog').close();openWorkout(restored);notice('Ripristino parziale: '+M.doneCount(restored)+' serie dal file.');
+ }catch(err){$('patchStatus').textContent=err.message||'Ripristino non riuscito.';}
 }
 async function loadPatchFile(file){
  if(!file)return;
@@ -354,7 +413,9 @@ document.addEventListener('click',ev=>{
  let b=ev.target.closest('[data-action]');if(!b||b.disabled)return;let a=b.dataset.action,s=active(),e=s?.exercises.find(x=>x.id===b.dataset.e),x=e?.sets.find(x=>x.id===b.dataset.set),id=b.dataset.id;
  if(a==='new'){newWorkout();return;}
  if(a==='session-patch'){showPatchImport();return;}
- if(a==='patch-apply'){importSessionPatch($('patchText').value);return;}
+ if(a==='patch-apply'){applySelectedPatch();return;}
+ if(a==='patch-select'){if(pendingPatch){patchTarget=M.patchCandidates(db,pendingPatch).find(x=>x.session.id===id&&x.source===b.dataset.source)||null;$('patchChoices').querySelectorAll('[data-action="patch-select"]').forEach(el=>el.setAttribute('aria-pressed',String(el===b)));$('patchStatus').textContent=patchTarget&&!patchTarget.exact?'Data diversa: conferma solo se è lo stesso allenamento.':'';}return;}
+ if(a==='patch-recover'){recoverPatch();return;}
  if(a==='patch-file'){$('patchFile').click();return;}
  if(a==='patch-close'){$('patchDialog').close();return;}
  if(a==='chest-preset'){openChestPreset();return;}
@@ -418,6 +479,7 @@ $('sessionDate').addEventListener('change',()=>{let s=active(),v=$('sessionDate'
 $('searchExercise').addEventListener('input',renderPicker);
 $('backupFile').addEventListener('change',async()=>{await importBackup($('backupFile').files[0]);$('backupFile').value='';});
 $('patchFile').addEventListener('change',async()=>{await loadPatchFile($('patchFile').files[0]);$('patchFile').value='';});
+$('patchText').addEventListener('input',()=>{resetPatchChoice();$('patchStatus').textContent='';});
 document.addEventListener('change',ev=>{let t=ev.target;if(t.id==='historyFilter'){filterHistory=t.value;renderHistory();}if(t.id==='progressFilter'){filterProgress=t.value;progressExercise='';renderProgress();}if(t.id==='exerciseFilter'){progressExercise=t.value;renderProgress();}});
 $('workoutDialog').addEventListener('close',()=>{save();renderViews();});
 let lastVersionCheck=0;
