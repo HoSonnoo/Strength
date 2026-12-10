@@ -27,3 +27,6 @@ The chest workout offers **Importa serie multipower**. Paste semicolon-delimited
 
 ## Main Smith bench import (2.8)
 The chest workout offers **Importa panca al multipower** for two warmups and two working sets. Paste total plate kilograms and actual reps for both warmups, then total kilograms, reps and RIR for both working sets, then the planned total kilograms for the remaining sets, semicolon-separated. The import is applied locally to today's session after confirmation, with a separate exercise name from free bench press. No personal results or measured recovery times are invented or shipped in the source.
+
+## Adaptive load recommendations (2.13)
+Every pending set shows an editable weight recommendation and previous-session reference when available. Working-set recommendations compare the exact exercise name/variant, matching set ordinal, reps and RIR; two comparable successful sessions plus spare RIR allow one small available increment. Missed targets or insufficient reserve reduce the proposal; today's completed sets constrain it. Warm-ups use planned or comparable prior warm-up loads. Suggestions are local heuristics, not measured strength or guaranteed predictions, and never mark a set complete. The user can set the available load increment per exercise and apply just the suggested weight. No personal training data is committed.

@@ -15,7 +15,7 @@ cat('RDL multipower con carrelli','Gambe',8,[3,2,2],150,2.5,'Eccentrica controll
 cat('Leg Curl','Gambe',8,[2,2,1],120,5),cat('Leg Extension','Gambe',10,[3,2,2],120,5),cat('Hip Thrust','Gambe',8,[3,2,2],150,5),cat('Squat al multipower','Gambe',6,[3,2,2],180),cat('Pause Squat','Gambe',4,[3,2,2],180),cat('Hack Squat','Gambe',8,[3,2,2],180),cat('Leg Press 45°','Gambe',8,[3,2,2],180,10),cat('RDL bilanciere','Gambe',8,[3,2,2],150),cat('RDL B-stance','Gambe',8,[3,2,2],120),cat('Affondi bulgari','Gambe'),cat('Abductor machine','Gambe',12,[3,2,2],90,5),cat('Adductor machine','Gambe',12,[3,2,2],90,5),cat('Slanci al cavo','Gambe',12,[3,2,2],90),cat('Calf raise','Polpacci',12,[3,2,2],90,5),
 cat('Lat machine presa larga','Schiena',8,[3,2,2],150),cat('Pulley singolo','Schiena',8,[3,2,2],120),cat('Pullover al cavo con corda','Schiena',10,[2,2,1],90),cat('Rematore bilanciere','Schiena',8,[3,2,2],150),cat('Chest supported row','Schiena',8,[3,2,2],120),cat('Lat machine presa stretta','Schiena',8,[3,2,2],150),cat('Trazioni','Schiena',6,[3,2,2],150),cat('Stacco da terra','Schiena',5,[3,2,2],180),
 cat('Curl bilanciere EZ','Bicipiti',8,[3,2,1],120),cat('Curl manubri panca 45°','Bicipiti',8,[2,2,1],90),cat('Hammer curl','Bicipiti',10,[3,2,2],90),cat('Curl al cavo','Bicipiti',10,[3,2,2],90),
-cat('Panca piana','Petto',6,[3,2,2],180),cat('Dead Stop Bench Press','Petto',3,[4,4,3,3],180),cat('Dead Stop Bench Press al multipower','Petto',3,[4,4,3,3],180,5,'Dischi totali, escluso il carrello; dividi il carico per due per ottenere i kg per lato.'),cat('Distensioni inclinate con manubri','Petto',6,[3,2,2],180,2),cat('Distensioni su panca inclinata','Petto',8,[3,2,2],150),cat('Croci ai cavi','Petto',12,[2,2,1],90),cat('Chest press','Petto',8,[3,2,2],150),cat('Pec deck','Petto',12,[3,2,2],90),cat('Pectoral Machine Technogym','Petto',10,[3,2,1],120,5,'Avambracci appoggiati ai cuscinetti; movimento controllato.'),cat('Push-up','Petto',10,[3,2,2],90),
+cat('Panca piana','Petto',6,[3,2,2],180),cat('Panca piana al multipower','Petto',3,[3,3,2,2],240,5,'Dischi totali, escluso il carrello; dividi il carico per due per i kg per lato.'),cat('Dead Stop Bench Press','Petto',3,[4,4,3,3],180),cat('Dead Stop Bench Press al multipower','Petto',3,[4,4,3,3],180,5,'Dischi totali, escluso il carrello; dividi il carico per due per ottenere i kg per lato.'),cat('Distensioni inclinate con manubri','Petto',6,[3,2,2],180,2),cat('Distensioni su panca inclinata','Petto',8,[3,2,2],150),cat('Croci ai cavi','Petto',12,[2,2,1],90),cat('Chest press','Petto',8,[3,2,2],150),cat('Pec deck','Petto',12,[3,2,2],90),cat('Pectoral Machine Technogym','Petto',10,[3,2,1],120,5,'Avambracci appoggiati ai cuscinetti; movimento controllato.'),cat('Push-up','Petto',10,[3,2,2],90),
 cat('Shoulder press manubri','Spalle',6,[3,2,2],180),cat('Alzate laterali','Spalle',12,[2,2,1],90),cat('Reverse pec deck','Spalle',12,[2,2,1],90),cat('Alzate laterali al cavo','Spalle',12,[3,2,2],90),cat('Alzate frontali','Spalle',12,[3,2,2],90),cat('Military press','Spalle',6,[3,2,2],150),cat('Face pull','Spalle',12,[3,2,2],90),
 cat('Estensioni tricipiti al cavo','Tricipiti',10,[3,2,1],90),cat('Pushdown','Tricipiti',10,[3,2,2],90),cat('French press','Tricipiti',10,[3,2,2],90),
 cat('Crunch al cavo','Addome',12,[3,2,2],90),cat('Reverse crunch','Addome',12,[3,2,2],90,1),cat('Crunch','Addome',12,[3,2,2],90,1),cat('Leg raise','Addome',12,[3,2,2],90,1)
@@ -378,20 +378,83 @@ function finalize(s){
  return h;
 }
 function repeat(s){
- let out=newSession();out.title=s.title;out.exercises=s.exercises.map(e=>({...clone(e),id:uid(),sets:e.sets.map(x=>({...emptySet({reps:x.targetReps,rir:[x.targetRir],rest:x.rest},0,x.kind),targetReps:isDone(x)?x.reps:x.targetReps,targetRir:x.targetRir,...(x.targetKg!=null?{targetKg:x.targetKg}:{})}))}));return out;
+ let out=newSession();out.title=s.title;out.exercises=s.exercises.map(e=>({...clone(e),id:uid(),sets:e.sets.map(x=>({...emptySet({reps:x.targetReps,rir:[x.targetRir],rest:x.rest},0,x.kind),targetReps:x.targetReps>0?x.targetReps:isDone(x)?x.reps:8,targetRir:x.targetRir,...(x.targetKg!=null?{targetKg:x.targetKg}:{})}))}));return out;
 }
-function latest(history,name,excludeId){
- let n=normalize(name);return history.filter(s=>s.id!==excludeId).slice().sort((a,b)=>b.date.localeCompare(a.date)||(b.finishedAt||0)-(a.finishedAt||0)).map(s=>({session:s,exercises:s.exercises.filter(e=>normalize(e.name)===n)})).filter(x=>x.exercises.some(e=>workSets(e).length));
+// Recommendations are local, conservative and specific to the exact exercise/variant.
+function latest(history,name,excludeId,throughDate='9999-12-31'){
+ const n=normalize(name);
+ return history.filter(s=>s.id!==excludeId&&s.date<=throughDate).slice()
+  .sort((a,b)=>b.date.localeCompare(a.date)||(b.finishedAt||0)-(a.finishedAt||0))
+  .map(s=>({session:s,exercises:s.exercises.filter(e=>normalize(e.name)===n)}))
+  .filter(x=>x.exercises.some(e=>workSets(e).length));
 }
-function suggestion(s,e,x,history){
- if(x.kind==='warmup')return null;
- let i=e.sets.filter(a=>a.kind==='work').indexOf(x),prev=e.sets.slice(0,e.sets.indexOf(x)).filter(a=>a.kind==='work'&&isDone(a)).at(-1);
- let hist=latest(history,e.name,s.id)[0];let last=hist?.exercises.flatMap(workSets);let source=prev||last?.[i]||last?.at(-1);
- if(!source)return null;
- let targetReps=x.targetReps||8,targetRir=isNum(x.targetRir)?x.targetRir:2;
- let down=source.reps<targetReps||source.rir<targetRir;
- let kg=Math.max(0,Math.round((source.kg-(down?e.step||2.5:0))*100)/100);
- return {kg,source,origin:prev?'Serie precedente':'Ultima seduta',targetReps,targetRir};
+function sameKindRows(entry,kind){return entry?.exercises.flatMap(e=>e.sets.filter(x=>x.kind===kind))??[];}
+function recordedAt(entry,kind,i){const x=sameKindRows(entry,kind)[i];return isDone(x)?x:null;}
+function roundedKg(kg){return Math.max(0,Math.round(kg*100)/100);}
+function loadAdvice(source,targetReps,targetRir,step){
+ const miss=Math.max(0,targetReps-source.reps);
+ const deficit=isNum(source.rir)?Math.max(0,targetRir-source.rir):0;
+ if(miss>0||deficit>=1){
+  const severe=miss>=2||deficit>=2||(source.rir===0&&targetRir>0);
+  const decrease=severe?Math.max(step,Math.ceil(source.kg*0.075/step)*step):step;
+  return {kg:roundedKg(source.kg-decrease),direction:'reduce',reason:miss>0?'Ripetizioni sotto il target: riduci il carico.':'RIR sotto il target: riduci il carico.'};
+ }
+ return {kg:source.kg,direction:'hold',reason:'Consolida il carico rispettando ripetizioni e RIR.'};
+}
+function suggestion(s,e,x,history,recent){
+ if(x.status!=='pending')return null;
+ const kind=x.kind,i=e.sets.filter(a=>a.kind===kind).indexOf(x);
+ if(i<0)return null;
+ const hist=recent??latest(history,e.name,s.id,s.date);
+ const targetReps=x.targetReps>0?x.targetReps:8;
+ const targetRir=isNum(x.targetRir)?x.targetRir:2;
+ const step=isNum(e.step)&&e.step>0?e.step:2.5;
+ const last=recordedAt(hist[0],kind,i),prior=recordedAt(hist[1],kind,i);
+ if(kind==='warmup'){
+  if(isNum(x.targetKg))return {kg:x.targetKg,source:last,origin:'Avvicinamento programmato',direction:'plan',reason:'Mantieni l’avvicinamento senza accumulare fatica.',targetReps,targetRir,historyDate:last?hist[0].session.date:null,trend:null};
+  if(!last)return null;
+  const kg=last.reps<targetReps?roundedKg(last.kg-step):last.kg;
+  return {kg,source:last,origin:'Ultimo avvicinamento',direction:'hold',reason:'Riferimento dello stesso avvicinamento; non aumentare automaticamente.',targetReps,targetRir,historyDate:hist[0].session.date,trend:null};
+ }
+ const fallback=sameKindRows(hist[0],'work').filter(isDone).at(-1);
+ const historical=last??fallback??null;
+ const prev=e.sets.slice(0,e.sets.indexOf(x)).filter(a=>a.kind==='work'&&isDone(a)).at(-1)??null;
+ let result=null,trend=null;
+ // Compare the same set ordinal, not an arbitrary best set or a different machine.
+ if(last&&prior){
+  const improved=last.kg>=prior.kg&&last.reps>=prior.reps&&last.rir>=prior.rir&&(last.kg>prior.kg||last.reps>prior.reps||last.rir>prior.rir);
+  trend={priorKg:prior.kg,lastKg:last.kg,priorReps:prior.reps,lastReps:last.reps,priorRir:prior.rir,lastRir:last.rir,
+   priorDate:hist[1].session.date,lastDate:hist[0].session.date,
+   label:improved?'Prestazione in miglioramento':last.kg===prior.kg&&last.reps===prior.reps&&last.rir===prior.rir?'Prestazione stabile':'Prestazioni da confrontare'};
+ }
+ if(historical){
+  result={...loadAdvice(historical,targetReps,targetRir,step),source:historical,origin:last?'Ultima seduta · stessa serie':'Ultima seduta · serie disponibile',historyDate:hist[0].session.date};
+  // Require two comparable sessions meeting the target and extra reserve before increasing.
+  const comparable=last&&prior&&prior.reps>=targetReps&&last.reps>=targetReps&&prior.rir>=targetRir&&last.rir>=targetRir+1&&last.kg>=prior.kg;
+  if(result.direction==='hold'&&comparable&&last.kg>0){
+   if(step<=last.kg*0.10+1e-8){
+    result.kg=roundedKg(last.kg+step);result.direction='increase';result.reason='Due sedute in target e margine di RIR: valuta un piccolo aumento.';
+   }else result.reason='Margine presente, ma l’incremento disponibile è elevato: mantieni o modifica il passo.';
+  }else if(result.direction==='hold'&&!last)result.reason='Serie di riferimento diversa: mantieni un carico prudente.';
+ }else if(prev){
+  result={...loadAdvice(prev,targetReps,targetRir,step),source:prev,origin:'Serie precedente di oggi',historyDate:null};
+ }else if(isNum(x.targetKg)){
+  result={kg:x.targetKg,source:null,origin:'Piano iniziale',direction:'plan',reason:'Nessuno storico utilizzabile per questo esercizio.',historyDate:null};
+ }else return null;
+ // Today's real performance can only limit the historical progression, never compound it.
+ if(prev&&historical){
+  const today=loadAdvice(prev,targetReps,targetRir,step);
+  const cap=today.direction==='reduce'?today.kg:roundedKg(prev.kg+step);
+  if(result.kg>cap){
+   result={...result,kg:cap,direction:today.direction==='reduce'?'reduce':'hold',reason:today.direction==='reduce'?'Prestazione di oggi sotto il target: riduci rispetto al piano.':'Limita l’aumento a un solo incremento rispetto alla serie di oggi.'};
+  }
+  // With inadequate reserve in the current set, don't recommend an increase even if the historical trend is good.
+  if(result.direction==='increase'&&(prev.reps<targetReps||prev.rir<targetRir+1)){
+   result.kg=Math.min(result.kg,prev.kg);
+   result.direction='hold';result.reason='Oggi il margine è limitato: consolida prima di aumentare.';
+  }
+ }
+ return {...result,kg:roundedKg(result.kg),today:prev&&historical?prev:null,targetReps,targetRir,trend,step};
 }
 function progress(history,group='all',days=0,now=new Date()){
  let cutoff=new Date(now.getFullYear(),now.getMonth(),now.getDate()-(days?days-1:0));let min=days?localDate(cutoff):'0000-00-00';

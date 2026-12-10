@@ -3,7 +3,7 @@
 'use strict';
 const M=StrengthModel,$=id=>document.getElementById(id);
 const KEY='strength-tracker-free-v3',OLD='strength-tracker-pwa-1';
-const APP_VERSION='2.12';
+const APP_VERSION='2.13';
 let db=M.freshDb(),blocked=false,persist=true;
 try{
  let raw=localStorage.getItem(KEY);
@@ -48,7 +48,7 @@ function renderHome(){
  let a=active(),others=db.drafts.filter(x=>x.id!==a?.id),last=sortedHistory()[0],week=M.progress(db.history,'all',7);
  $('homeContent').innerHTML=`<div class="page-head"><div class="kicker">IL TUO TRAINING LOG</div><h1>Strength<span>.</span></h1><p class="muted">Forza, un allenamento alla volta.</p></div>
  <div class="stat-grid two"><div class="card stat"><span>Ultimi 7 giorni</span><strong>${week.sessionCount}</strong><small>allenamenti</small></div><div class="card stat"><span>Serie allenanti</span><strong>${week.totalSets}</strong><small>ultimi 7 giorni</small></div></div>
- ${a?draftCard(a):`<div class="card hero"><span class="kicker">ALLENAMENTO LIBERO</span><h2>Inizia quando vuoi.</h2><p class="muted">Aggiungi gli esercizi, registra le serie. I gruppi muscolari verranno riconosciuti automaticamente.</p>${action('new',icon('plus')+' Inizia allenamento','primary wide')}</div>`}
+ ${a?draftCard(a):`<div class="card hero"><span class="kicker">ALLENAMENTO LIBERO</span><h2>Inizia quando vuoi.</h2><p class="muted">Aggiungi gli esercizi e registra le serie. I carichi consigliati si adattano al tuo storico e alla prestazione di oggi.</p>${action('new',icon('plus')+' Inizia allenamento','primary wide')}</div>`}
  ${a?action('new',icon('plus')+' Nuovo allenamento','secondary wide'):''}
  ${action('session-patch','Importa aggiornamento sessione','secondary wide','style="margin-top:8px"')}
  <div class="card hero"><span class="kicker">SCHEDA AGGIORNATA</span><h2>Petto · Strength &amp; Power</h2><p class="muted">4 esercizi · 14 serie allenanti + 6 avvicinamenti.</p><p style="margin-top:8px;font-weight:650">Avvicinamento panca: 60 / 70 / 80 kg</p><p class="muted">Panca: 85 / 85 / 87,5 / 87,5 kg</p><p class="muted">Dead Stop: 80 kg totali (40/lato); avvicinamenti 50 e 70 kg totali.</p>${action('chest-preset',icon('workout')+' Apri scheda petto','primary wide')}${action('bench-entry-home','Importa panca al multipower','secondary wide','style="margin-top:8px"')}${action('smith-entry-home','Importa Dead Stop multipower','secondary wide','style="margin-top:8px"')}${db.drafts.some(x=>x.preset==='chest-strength')?action('chest-new','Crea nuova scheda aggiornata','secondary wide','style="margin-top:8px"'):''}</div>
@@ -99,7 +99,7 @@ function renderSession(){
  $('finish').disabled=!n;
  $('nextInfo').innerHTML=next?`<div class="row"><div><span class="kicker">PROSSIMA SERIE</span><strong>${escape(next.e.name)} · S${next.e.sets.indexOf(next.x)+1}</strong></div>${action('jump',icon('arrow'),'round',`data-e="${escape(next.e.id)}" data-set="${escape(next.x.id)}" aria-label="Vai alla prossima serie"`)}</div>`:s.exercises.length?'<span class="muted">Tutte le serie sono state gestite.</span>':'<span class="muted">Aggiungi il primo esercizio per iniziare.</span>';
  $('exerciseList').innerHTML=s.exercises.length?s.exercises.map((e,i)=>{
- let previous=M.latest(db.history,e.name,s.id)[0],last=previous?.exercises.flatMap(M.workSets)||[];
+ let recent=M.latest(db.history,e.name,s.id,s.date),previous=recent[0],last=previous?.exercises.flatMap(M.workSets)||[];
  let c=e.sets.filter(M.isDone).length;
  return `<section class="card exercise" id="ex-${escape(e.id)}">
  <button class="exercise-head" data-action="collapse" data-e="${escape(e.id)}"><div class="flex"><strong>${escape(e.name)}</strong><span class="muted">${escape(e.group)} · ${c}/${e.sets.length} serie</span></div><span class="chevron ${collapsed.has(e.id)?'':'rotated'}">${icon('arrow')}</span></button>
@@ -109,20 +109,56 @@ function renderSession(){
  ${M.mainBench(s)?.id===e.id?action('bench-entry','Importa panca al multipower','secondary small','style="margin-bottom:10px"'):''}
  ${(e.name==='Dead Stop Bench Press al multipower'||e.name==='Dead Stop Bench Press')&&s.preset==='chest-strength'?action('smith-entry','Importa serie multipower','secondary small','style="margin-bottom:10px"')+action('dead-stop-plan','Aggiorna carichi Dead Stop','secondary small','style="margin:0 0 10px 6px"'):''}
  <div class="set-table"><div class="set-row table-head"><span>S</span><span>${(e.name==='Dead Stop Bench Press al multipower'||e.name==='Panca piana al multipower')?'Kg dischi':e.name==='Distensioni inclinate con manubri'?'Kg/man.':e.name==='Croci ai cavi'?'Kg/lato':'Kg'}</span><span>Rip.</span><span>RIR</span><span>Rec(s)</span><span>✓</span></div>
- ${e.sets.map((x,j)=>renderSet(s,e,x,j,next)).join('')}</div>
+ ${e.sets.map((x,j)=>renderSet(s,e,x,j,next,recent)).join('')}</div>
  <div class="actions add-actions">${action('add-set','+ Serie','secondary small',`data-e="${escape(e.id)}"`)}${action('add-warmup','+ Avvicinamento','quiet small',`data-e="${escape(e.id)}"`)}</div>
- <details class="exercise-options"><summary>Impostazioni esercizio</summary><label>Gruppo muscolare<select data-field="group" data-e="${escape(e.id)}">${M.categories.map(g=>`<option ${g===e.group?'selected':''}>${escape(g)}</option>`).join('')}</select></label><label>Note tecniche<input data-field="note" data-e="${escape(e.id)}" value="${escape(e.note)}" placeholder="Aggiungi una nota"></label><div class="actions">${action('move-up','↑ Sposta','secondary small',`data-e="${escape(e.id)}" ${i===0?'disabled':''}`)}${action('move-down','↓ Sposta','secondary small',`data-e="${escape(e.id)}" ${i===s.exercises.length-1?'disabled':''}`)}${action('remove-ex','Rimuovi esercizio','danger quiet small',`data-e="${escape(e.id)}"`)}</div></details>
+ <details class="exercise-options"><summary>Impostazioni esercizio</summary><label>Gruppo muscolare<select data-field="group" data-e="${escape(e.id)}">${M.categories.map(g=>`<option ${g===e.group?'selected':''}>${escape(g)}</option>`).join('')}</select></label><label>Incremento disponibile (kg)<input data-field="step" data-e="${escape(e.id)}" inputmode="decimal" type="text" value="${escape(e.step)}" aria-label="Incremento di carico disponibile"></label><p class="muted tiny">Usa la stessa unità del carico registrato (totale, per manubrio o per lato).</p><label>Note tecniche<input data-field="note" data-e="${escape(e.id)}" value="${escape(e.note)}" placeholder="Aggiungi una nota"></label><div class="actions">${action('move-up','↑ Sposta','secondary small',`data-e="${escape(e.id)}" ${i===0?'disabled':''}`)}${action('move-down','↓ Sposta','secondary small',`data-e="${escape(e.id)}" ${i===s.exercises.length-1?'disabled':''}`)}${action('remove-ex','Rimuovi esercizio','danger quiet small',`data-e="${escape(e.id)}"`)}</div></details>
  </div>`}</section>`;
  }).join(''):`<div class="empty empty-workout"><div class="large-icon">${icon('workout')}</div><h3>Allenamento libero</h3><p>Aggiungi qualsiasi esercizio. Nessuna scheda obbligatoria.</p></div>`;
  $('addExercise').textContent=s.exercises.length?'+ Aggiungi esercizio':'+ Aggiungi il primo esercizio';
  tick();
 }
-function renderSet(s,e,x,j,next){
- let suggest=M.suggestion(s,e,x,db.history),isNext=next?.x.id===x.id,attrs=`data-e="${escape(e.id)}" data-set="${escape(x.id)}"`;
- const fields=[['kg',x.targetKg??suggest?.kg??'—'],['reps',x.targetReps??'—'],['rir',x.targetRir===''?'—':x.targetRir??'—'],['rest','s']];
+function loadUnit(e,kg){
+ const smith=M.normalize(e.name).includes('multipower')&&/panca|bench press/.test(M.normalize(e.name));
+ if(smith)return fmt(kg)+' kg ('+fmt(kg/2)+'/lato)';
+ if(/manubr/.test(M.normalize(e.name)))return fmt(kg)+' kg/man.';
+ if(M.normalize(e.name)==='croci ai cavi')return fmt(kg)+' kg/lato';
+ return fmt(kg)+' kg';
+}
+function recommendationMarkup(s,e,x,next,recent,sg){
+ if(x.status!=='pending')return '';
+ sg=sg??M.suggestion(s,e,x,db.history,recent);
+ if(!sg)return x.kind==='work'?'<p class="rec-empty">Nessun carico di riferimento: inserisci un valore prudente.</p>':'';
+ const attrs=`data-e="${escape(e.id)}" data-set="${escape(x.id)}"`;
+ const labels={increase:'Aumenta gradualmente',reduce:'Riduci',hold:'Mantieni',plan:'Piano'};
+ const source=sg.source,when=sg.historyDate?date(sg.historyDate).slice(0,5):null;
+ const sourceText=source?(when?'Ultima seduta '+when:sg.origin)+': '+fmt(source.kg)+' × '+source.reps+(source.rir!==''?' · RIR '+fmt(source.rir):''):sg.origin;
+ const t=sg.trend;
+ const comparison=t?`${fmt(t.priorKg)} × ${t.priorReps} (RIR ${fmt(t.priorRir)}) → ${fmt(t.lastKg)} × ${t.lastReps} (RIR ${fmt(t.lastRir)})`:'';
+ const isNext=next?.x.id===x.id;
+ return `<div class="rec-row" data-direction="${escape(sg.direction)}">
+ <div class="rec-copy"><div class="rec-title"><span>Consigliato</span> <strong>${escape(loadUnit(e,sg.kg))}</strong> <span class="rec-direction">· ${escape(labels[sg.direction]??'Valuta')}</span></div>
+ <div class="rec-detail">${escape(sourceText)}${sg.origin.includes('serie disponibile')?' · riferimento alternativo':''}</div>
+ ${sg.today?`<div class="rec-detail">Oggi: ${fmt(sg.today.kg)} × ${sg.today.reps} · RIR ${fmt(sg.today.rir)}</div>`:''}
+ ${t?`<div class="rec-detail">${escape(t.label)} · ${escape(comparison)}</div>`:''}
+ ${isNext?`<div class="rec-detail rec-reason">${escape(sg.reason)}</div>`:''}
+ </div>${action('apply','Usa','suggest rec-use',attrs+' title="Inserisci solo il carico consigliato" aria-label="Applica '+escape(loadUnit(e,sg.kg))+'"')}</div>`;
+}
+function refreshRecommendations(s,e){
+ const recent=M.latest(db.history,e.name,s.id,s.date),next=nextSet(s);
+ for(const x of e.sets){
+  const block=$('set-'+x.id);if(!block)continue;
+  const sg=M.suggestion(s,e,x,db.history,recent),rec=block.querySelector('.recommendation');
+  if(rec)rec.innerHTML=recommendationMarkup(s,e,x,next,recent,sg);
+  const kg=block.querySelector('input[data-field="kg"]');
+  if(kg)kg.placeholder=sg?fmt(sg.kg):x.targetKg!=null?fmt(x.targetKg):'—';
+ }
+}
+function renderSet(s,e,x,j,next,recent){
+ let suggest=M.suggestion(s,e,x,db.history,recent),isNext=next?.x.id===x.id,attrs=`data-e="${escape(e.id)}" data-set="${escape(x.id)}"`;
+ const fields=[['kg',suggest?fmt(suggest.kg):x.targetKg!=null?fmt(x.targetKg):'—'],['reps',x.targetReps??'—'],['rir',x.targetRir===''?'—':x.targetRir??'—'],['rest','s']];
  return `<div class="set-block ${x.status} ${isNext?'next-set':''}" id="set-${escape(x.id)}"><div class="set-row"><button class="set-kind" data-action="set-menu" ${attrs} aria-label="Opzioni serie ${j+1}">${x.kind==='warmup'?'A'+e.sets.slice(0,j+1).filter(y=>y.kind==='warmup').length:e.sets.slice(0,j+1).filter(y=>y.kind==='work').length}</button>${fields.map(([k,ph])=>`<input type="text" inputmode="${k==='kg'||k==='rir'?'decimal':'numeric'}" autocomplete="off" ${attrs} data-field="${k}" value="${escape(x[k])}" placeholder="${escape(ph)}" aria-label="${escape(e.name)} serie ${j+1} ${k}" ${x.status==='skip'?'disabled':''}>`).join('')}${action('mark',x.status==='done'?icon('check'):x.status==='skip'?'–':'○',x.status==='done'?'set-check done':'set-check',`${attrs} aria-label="${x.status==='done'?'Riapri':'Completa'} serie ${j+1}"`)}</div>
- ${x.targetKg!=null&&x.status==='pending'?`<div class="set-help"><span>Target: ${fmt(x.targetKg)} kg${e.name==='Dead Stop Bench Press al multipower'?' ('+fmt(x.targetKg/2)+'/lato)':''} × ${x.targetReps}${x.targetRir!==''?' · RIR '+x.targetRir:''}</span>${x.kind==='warmup'?'<span>Avvicinamento</span>':''}</div>`:''}
- ${isNext&&suggest?`<div class="set-help"><span>${escape(suggest.origin)}: ${fmt(suggest.source.kg)} kg × ${suggest.source.reps} · RIR ${suggest.source.rir}</span>${action('apply',fmt(suggest.kg)+' kg','suggest',attrs+' title="Applica solo il carico suggerito"')}</div>`:''}
+ ${x.status==='pending'?`<div class="set-help"><span>Target: ${x.targetKg!=null?escape(loadUnit(e,x.targetKg))+' · ':''}${x.targetReps||'—'} rip.${x.targetRir!==''?' · RIR '+x.targetRir:''}</span>${x.kind==='warmup'?'<span>Avvicinamento</span>':''}</div>`:''}
+ <div class="recommendation">${recommendationMarkup(s,e,x,next,recent,suggest)}</div>
  ${x.partialReps?`<p class="muted tiny set-help">${fmt(x.partialReps)} rip. parziale oltre alle ripetizioni complete</p>`:''}
  ${x.actual!=null?`<p class="muted tiny set-help">Recupero misurato: ${fmt(x.actual)} s</p>`:''}
  </div>`;
@@ -268,14 +304,18 @@ function fields(ev){
  const t=ev.target,f=t.dataset.field,s=active();if(!f||!s)return;
  let e=s.exercises.find(x=>x.id===t.dataset.e),x=e?.sets.find(x=>x.id===t.dataset.set);
  if(!e)return;
- if(f==='group'){
-  if(!M.categories.includes(t.value))return;e.group=t.value;let i=db.custom.findIndex(v=>M.normalize(v.name)===M.normalize(e.name));let c={name:e.name,group:e.group};if(i<0)db.custom.push(c);else db.custom[i]={...db.custom[i],...c};save();renderSession();return;
+ if(f==='group'||f==='step'){
+  if(f==='group'){if(!M.categories.includes(t.value))return;e.group=t.value;}
+  else{const step=readNumber(t.value);if(typeof step!=='number'||step<=0||step>100){t.value=e.step;notice('Inserisci un incremento positivo e realistico.');return;}e.step=step;}
+  const i=db.custom.findIndex(v=>M.normalize(v.name)===M.normalize(e.name));const c={name:e.name,group:e.group,step:e.step};
+  if(i<0)db.custom.push(c);else db.custom[i]={...db.custom[i],...c};
+  save();renderSession();return;
  }
  if(f==='note'){e.note=t.value.slice(0,500);save();return;}
  if(!x||!['kg','reps','rir','rest'].includes(f))return;
- let v=readNumber(t.value,f==='reps'||f==='rest');if(v===null){t.setAttribute('aria-invalid','true');x[f]='';}else{t.removeAttribute('aria-invalid');x[f]=v;}
+ const wasDone=x.status==='done';let v=readNumber(t.value,f==='reps'||f==='rest');if(v===null){t.setAttribute('aria-invalid','true');x[f]='';}else{t.removeAttribute('aria-invalid');x[f]=v;}
  if(x.status==='done'&&!M.isDone(x)){x.status='pending';if(s.timer?.setId===x.id)stopTimer(s,false);let block=t.closest('.set-block');block?.classList.remove('done');let check=block?.querySelector('.set-check');if(check){check.classList.remove('done');check.textContent='○';}}
- save();refreshStatus();
+ save();refreshStatus();if(wasDone)refreshRecommendations(s,e);
 }
 function mark(e,x){
  let s=active();if(x.status!=='pending'){if(s.timer?.setId===x.id)stopTimer(s,false);x.status='pending';x.actual=null;}
@@ -465,17 +505,17 @@ document.addEventListener('click',ev=>{
  if(a==='move-up'||a==='move-down'){let i=s.exercises.indexOf(e),j=i+(a==='move-up'?-1:1);if(j>=0&&j<s.exercises.length){[s.exercises[i],s.exercises[j]]=[s.exercises[j],s.exercises[i]];save();renderSession();}return;}
  if(!x)return;
  if(a==='mark'){mark(e,x);return;}
- if(a==='apply'){let sg=M.suggestion(s,e,x,db.history);if(sg){x.kg=sg.kg;save();renderSession();}return;}
+ if(a==='apply'){let sg=M.suggestion(s,e,x,db.history);if(sg&&x.status==='pending'){x.kg=sg.kg;save();renderSession();notice('Carico consigliato inserito. Conferma la serie solo dopo averla eseguita.');}return;}
  if(a==='set-menu'){editSetMenu(e,x);return;}
  if(a==='save-set-options'){let rep=readNumber($('targetReps').value,true),rir=readNumber($('targetRir').value);if(rep===null||rep===''||rep<1||rir===null||(rir===''&&$('setKind').value!=='warmup')){notice('Controlla i valori target.');return;}x.kind=$('setKind').value;x.targetReps=rep;x.targetRir=rir;$('setDialog').close();save();renderSession();return;}
  if(a==='skip-set'){if(x.status==='done'&&!confirm('Segnare la serie già completata come non eseguita?'))return;if(s.timer?.setId===x.id)stopTimer(s,false);x.status=x.status==='skip'?'pending':'skip';x.actual=null;$('setDialog').close();save();renderSession();return;}
  if(a==='remove-set'){if(x.status==='done'&&!confirm('Eliminare la serie già registrata?'))return;if(s.timer?.setId===x.id)stopTimer(s,false);e.sets=e.sets.filter(y=>y!==x);$('setDialog').close();save();renderSession();}
 });
-$('exerciseList').addEventListener('input',ev=>{if(ev.target.dataset.field!=='group')fields(ev);});
-$('exerciseList').addEventListener('change',ev=>{if(ev.target.dataset.field==='group')fields(ev);});
+$('exerciseList').addEventListener('input',ev=>{if(!['group','step'].includes(ev.target.dataset.field))fields(ev);});
+$('exerciseList').addEventListener('change',ev=>{if(['group','step'].includes(ev.target.dataset.field))fields(ev);});
 $('sessionTitle').addEventListener('input',()=>{let s=active();if(s){s.title=$('sessionTitle').value.slice(0,100);save();refreshStatus();}});
 $('sessionNote').addEventListener('input',()=>{let s=active();if(s){s.note=$('sessionNote').value.slice(0,1000);save();}});
-$('sessionDate').addEventListener('change',()=>{let s=active(),v=$('sessionDate').value;if(s&&/^\d{4}-\d{2}-\d{2}$/.test(v)){s.date=v;save();}});
+$('sessionDate').addEventListener('change',()=>{let s=active(),v=$('sessionDate').value;if(s&&/^\d{4}-\d{2}-\d{2}$/.test(v)){s.date=v;save();renderSession();}});
 $('searchExercise').addEventListener('input',renderPicker);
 $('backupFile').addEventListener('change',async()=>{await importBackup($('backupFile').files[0]);$('backupFile').value='';});
 $('patchFile').addEventListener('change',async()=>{await loadPatchFile($('patchFile').files[0]);$('patchFile').value='';});

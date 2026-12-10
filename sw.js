@@ -1,5 +1,5 @@
-const CACHE='strength-tracker-v16-session-selection';
-const ASSETS=['./','./index.html','./style.css?v=2.12','./model.js?v=2.12','./app.js?v=2.12','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const CACHE='strength-tracker-v17-adaptive-loads';
+const ASSETS=['./','./index.html','./style.css?v=2.13','./model.js?v=2.13','./app.js?v=2.13','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 const INDEX=new URL('./index.html',self.registration.scope).href;
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(a=>new Request(new URL(a,self.registration.scope).href,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE&&k.startsWith('strength-tracker-')).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
