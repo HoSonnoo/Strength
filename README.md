@@ -30,3 +30,6 @@ The chest workout offers **Importa panca al multipower** for two warmups and two
 
 ## Adaptive load recommendations (2.13)
 Every pending set shows an editable weight recommendation and previous-session reference when available. Working-set recommendations compare the exact exercise name/variant, matching set ordinal, reps and RIR; two comparable successful sessions plus spare RIR allow one small available increment. Missed targets or insufficient reserve reduce the proposal; today's completed sets constrain it. Warm-ups use planned or comparable prior warm-up loads. Suggestions are local heuristics, not measured strength or guaranteed predictions, and never mark a set complete. The user can set the available load increment per exercise and apply just the suggested weight. No personal training data is committed.
+
+## 2.14
+The first working set uses historical recommendations; subsequent working sets prioritize the most recent completed working set in the current exercise. Historical results remain visible for comparison. An increase is optional and limited to one available increment when reps and reserve allow it.

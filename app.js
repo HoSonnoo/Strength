@@ -3,7 +3,7 @@
 'use strict';
 const M=StrengthModel,$=id=>document.getElementById(id);
 const KEY='strength-tracker-free-v3',OLD='strength-tracker-pwa-1';
-const APP_VERSION='2.13';
+const APP_VERSION='2.14';
 let db=M.freshDb(),blocked=false,persist=true;
 try{
  let raw=localStorage.getItem(KEY);
@@ -138,7 +138,7 @@ function recommendationMarkup(s,e,x,next,recent,sg){
  return `<div class="rec-row" data-direction="${escape(sg.direction)}">
  <div class="rec-copy"><div class="rec-title"><span>Consigliato</span> <strong>${escape(loadUnit(e,sg.kg))}</strong> <span class="rec-direction">· ${escape(labels[sg.direction]??'Valuta')}</span></div>
  <div class="rec-detail">${escape(sourceText)}${sg.origin.includes('serie disponibile')?' · riferimento alternativo':''}</div>
- ${sg.today?`<div class="rec-detail">Oggi: ${fmt(sg.today.kg)} × ${sg.today.reps} · RIR ${fmt(sg.today.rir)}</div>`:''}
+ ${sg.historical?`<div class="rec-detail">Ultima seduta ${date(sg.historicalDate).slice(0,5)}: ${fmt(sg.historical.kg)} × ${sg.historical.reps} · RIR ${fmt(sg.historical.rir)}</div>`:''}
  ${t?`<div class="rec-detail">${escape(t.label)} · ${escape(comparison)}</div>`:''}
  ${isNext?`<div class="rec-detail rec-reason">${escape(sg.reason)}</div>`:''}
  </div>${action('apply','Usa','suggest rec-use',attrs+' title="Inserisci solo il carico consigliato" aria-label="Applica '+escape(loadUnit(e,sg.kg))+'"')}</div>`;

@@ -441,20 +441,15 @@ function suggestion(s,e,x,history,recent){
  }else if(isNum(x.targetKg)){
   result={kg:x.targetKg,source:null,origin:'Piano iniziale',direction:'plan',reason:'Nessuno storico utilizzabile per questo esercizio.',historyDate:null};
  }else return null;
- // Today's real performance can only limit the historical progression, never compound it.
- if(prev&&historical){
+ // The last completed working set today takes precedence over historical advice.
+ if(prev){
   const today=loadAdvice(prev,targetReps,targetRir,step);
-  const cap=today.direction==='reduce'?today.kg:roundedKg(prev.kg+step);
-  if(result.kg>cap){
-   result={...result,kg:cap,direction:today.direction==='reduce'?'reduce':'hold',reason:today.direction==='reduce'?'Prestazione di oggi sotto il target: riduci rispetto al piano.':'Limita l’aumento a un solo incremento rispetto alla serie di oggi.'};
-  }
-  // With inadequate reserve in the current set, don't recommend an increase even if the historical trend is good.
-  if(result.direction==='increase'&&(prev.reps<targetReps||prev.rir<targetRir+1)){
-   result.kg=Math.min(result.kg,prev.kg);
-   result.direction='hold';result.reason='Oggi il margine è limitato: consolida prima di aumentare.';
+  result={...today,source:prev,origin:'Serie precedente di oggi',historyDate:null};
+  if(today.direction==='hold'&&prev.reps>=targetReps&&prev.rir>=targetRir+1&&prev.kg>0&&step<=prev.kg*0.10){
+   result.kg=roundedKg(prev.kg+step);result.direction='increase';result.reason='Serie precedente in target con margine: valuta un incremento, mantenendo la tecnica.';
   }
  }
- return {...result,kg:roundedKg(result.kg),today:prev&&historical?prev:null,targetReps,targetRir,trend,step};
+ return {...result,kg:roundedKg(result.kg),historical:prev?historical:null,historicalDate:prev&&historical?hist[0].session.date:null,today:null,targetReps,targetRir,trend,step};
 }
 function progress(history,group='all',days=0,now=new Date()){
  let cutoff=new Date(now.getFullYear(),now.getMonth(),now.getDate()-(days?days-1:0));let min=days?localDate(cutoff):'0000-00-00';
