@@ -127,6 +127,46 @@ footer{margin-top:16px;text-align:center;color:var(--muted);font-size:12px}
   .toolbar{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){.jumpflash.active,.glitch.active{animation:none}}button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.hotspot:focus-visible .label{opacity:1}.ghostbtn{font-size:12px;margin:6px;box-shadow:none}.brand h1{font-size:clamp(20px,5vw,28px)}@media(max-width:420px){.brand small{font-size:9px;letter-spacing:1px}.brand-wrap{gap:9px}.brand-mark{width:38px;height:38px}.linkbtn{padding:9px 10px;font-size:12px}}
+/* Original cinematic artwork, chapter I */
+.cover{height:clamp(200px,46vw,300px);position:relative;padding:0;display:block;background:#10141a}
+.cover .cover-photo{width:100%;height:100%;object-fit:cover;object-position:center 42%;display:block}
+.cover:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 35%,rgba(5,9,13,.38))}
+.cover .cover-caption{position:absolute;z-index:2;bottom:15px;left:15px;color:#e2d9c8;font-size:10px;letter-spacing:2px;text-transform:uppercase;text-shadow:0 2px 6px #000}
+.scene{aspect-ratio:1/1;border-radius:16px;background:#10141a}
+.scene:after{z-index:1;background:linear-gradient(180deg,rgba(0,0,0,.03),transparent 75%,rgba(0,0,0,.11))}
+.scene-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;user-select:none;-webkit-user-drag:none}
+.scene-overlay,.scene-markers{position:absolute;inset:0;pointer-events:none}
+.scene-overlay{z-index:2}
+.scene-markers{z-index:3}
+.scene-markers .hotspot{pointer-events:auto}
+.hotspot .dot{width:11px;height:11px;border-color:#fff9;box-shadow:0 0 0 4px #0a101a50,0 0 14px var(--accent)}
+.hotspot.selected .dot,.hotspot:focus-visible .dot{width:14px;height:14px;background:var(--accent);box-shadow:0 0 0 5px #0a101a60,0 0 20px var(--accent)}
+.hotspot .label{font-size:11px;background:rgba(8,12,17,.92);padding:6px 9px}
+.hotspot.near-edge .label{left:auto;right:-2px;transform:none}
+.state-aura{position:absolute;transform:translate(-50%,-50%);width:13%;height:13%;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--accent) 23%,transparent),transparent 72%);box-shadow:0 0 22px -14px var(--accent);mix-blend-mode:screen}
+.state-aura.signal{background:radial-gradient(circle,rgba(104,224,210,.26),transparent 72%)}
+.asset-error{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;background:#10141a;color:#c5cbd1;font-size:13px}
+.scene-guide{font-size:11px;letter-spacing:.1px;color:var(--muted);margin:7px 2px 0}
+.jumpflash,.glitch{border-radius:16px;z-index:4}
+@media(min-width:861px){.layout{grid-template-columns:minmax(0,1.35fr) minmax(300px,.85fr);align-items:start}.scene{max-height:590px}}
+@media(max-width:600px){
+ main{padding-top:calc(10px + env(safe-area-inset-top));padding-left:12px;padding-right:12px}
+ header.top{margin-bottom:10px}.brand-mark{width:38px;height:38px}.brand-wrap{gap:9px}
+ .hud{padding:10px 10px 7px;margin:9px 0 10px;border-radius:15px}
+ .hud .kicker{margin-bottom:6px;font-size:10px;letter-spacing:1.5px}
+ .era{gap:5px}.era button{padding:6px 3px;min-height:44px;border-radius:10px}
+ .era strong{font-size:17px}.era span{font-size:10px}
+ .device{flex-direction:row;align-items:center;padding:7px 0 0;gap:6px}
+ .device strong{font-size:10px;letter-spacing:.7px}.device span{font-size:10px;margin-top:2px}
+ .audio{padding:8px;font-size:11px;min-height:38px}
+ .room-head{margin:8px 0 7px;align-items:center;gap:7px}
+ .room-head h3{font-size:24px}.room-head p{font-size:12px;margin:3px 0 0;line-height:1.4}
+ .room-head .chip{font-size:10px;white-space:nowrap;padding:6px 8px}
+ .layout{gap:9px}.rooms{margin-top:7px}.rooms button{min-height:44px;border-radius:12px;padding:8px}
+ .detail,.inventory,.toolbar,.journal{border-radius:15px;padding:13px}
+ .detail h3{font-size:22px}
+ .toolbar{grid-template-columns:1fr 1fr}.toolbtn{padding:10px;border-radius:12px}
+}
 </style>
 </head>
 <body class="present">
@@ -189,6 +229,7 @@ footer{margin-top:16px;text-align:center;color:var(--muted);font-size:12px}
     <div class="layout">
       <div class="scene-wrap">
         <div class="scene" id="scene"></div>
+        <p class="scene-guide">Tocca un bagliore per esaminare l’ambiente.</p>
         <div class="jumpflash" id="jumpflash"></div>
         <div class="glitch" id="glitch"></div>
         <div id="rooms" class="rooms"></div>
@@ -217,7 +258,7 @@ footer{margin-top:16px;text-align:center;color:var(--muted);font-size:12px}
   </section>
 
   <section id="finish" class="finish" hidden></section>
-  <footer>PARADOX · SideQuest 1.6 <button class="ghostbtn" data-act="restart" id="restartChapter" hidden>Ricomincia</button></footer>
+  <footer>PARADOX · SideQuest 1.7 <button class="ghostbtn" data-act="restart" id="restartChapter" hidden>Ricomincia</button></footer>
 <noscript><p>Attiva JavaScript per giocare a PARADOX.</p></noscript>
 </main>
 <script>
@@ -288,7 +329,16 @@ const eras=[
   {year:'2091',name:'Futuro',body:'future',desc:'2091 · Nessun segnale esterno. Eppure il dispositivo rileva una presenza.'}
 ];
 const labels={portrait:'Ritratto',desk:'Scrivania',door:'Porta sigillata',clock:'Orologio',bench:'Banco',machine:'Macchina ottica',vault:'Terminale P‑07',notebook:'Reperti'};
-const layout={study:[['portrait',19,26],['desk',31,73],['door',82,48],['clock',55,28]],lab:[['bench',22,76],['machine',53,49],['vault',83,34],['notebook',80,79]]};
+// Positions calibrated on the square original artwork for each room and epoch.
+const layout={study:[
+ [['portrait',35,35],['desk',33,75],['door',88,54],['clock',66,28]],
+ [['portrait',35,35],['desk',32,75],['door',87,54],['clock',66,28]],
+ [['portrait',32,35],['desk',32,77],['door',87,53],['clock',66,27]]
+],lab:[
+ [['bench',16,68],['machine',57,42],['vault',92,38],['notebook',79,81]],
+ [['bench',15,66],['machine',57,42],['vault',91,38],['notebook',79,81]],
+ [['bench',16,66],['machine',57,42],['vault',92,37],['notebook',80,81]]
+]};
 const glyph={sun:'☉',eye:'◇',moon:'☾'};
 const endingText={
  seal:{title:'Il silenzio del tempo',body:'Il dispositivo si spegne. Ti risvegli fuori dalla villa, sotto una pioggia fredda. Hai dimenticato la voce e il motivo per cui eri entrato. Sul polso resta soltanto un segno: P‑07.'},
@@ -300,94 +350,34 @@ function save(){write(K,state);write(R,endings);write(A,sound);$('storageNotice'
 function beep(freq=220,dur=.08,type='sine',gain=.012){if(!sound)return;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audioCtx=audioCtx||new AC();const o=audioCtx.createOscillator(), g=audioCtx.createGain();o.type=type;o.frequency.value=freq;g.gain.value=gain;o.connect(g);g.connect(audioCtx.destination);o.start();g.gain.exponentialRampToValueAtTime(.00001,audioCtx.currentTime+dur);o.stop(audioCtx.currentTime+dur)}catch(e){}}
 function jumpFx(){ $('jumpflash').classList.remove('active'); $('glitch').classList.remove('active'); void $('jumpflash').offsetWidth; $('jumpflash').classList.add('active'); $('glitch').classList.add('active'); beep(state.era===2?260:state.era===0?180:230,.12,'triangle',.02)}
 function coverArt(){
- $('cover').innerHTML=`<svg viewBox="0 0 640 260" fill="none" xmlns="http://www.w3.org/2000/svg">
- <defs>
-  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#1a2635"/><stop offset="1" stop-color="#0d1017"/></linearGradient>
-  <linearGradient id="hall" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#1f2731"/><stop offset="1" stop-color="#12161d"/></linearGradient>
-  <radialGradient id="glow" cx="50%" cy="30%" r="50%"><stop stop-color="rgba(120,204,214,.75)"/><stop offset="1" stop-color="rgba(120,204,214,0)"/></radialGradient>
- </defs>
- <rect width="640" height="260" fill="url(#sky)"/>
- <path d="M90 170L155 74H490L550 170V215H90V170Z" fill="#11161d" stroke="#2f3844"/>
- <path d="M155 74H490V42L458 20H187L155 42V74Z" fill="#171d25" stroke="#313947"/>
- <rect x="206" y="96" width="227" height="119" fill="url(#hall)" stroke="#313a45"/>
- <rect x="286" y="113" width="64" height="102" fill="#0e1319" stroke="#343f4b"/>
- <circle cx="318" cy="135" r="8" fill="#87b9c8" fill-opacity=".6"/>
- <ellipse cx="320" cy="144" rx="80" ry="52" fill="url(#glow)"/>
- <path d="M286 124H350" stroke="#69d3d8" stroke-width="2" stroke-dasharray="2 8" opacity=".8"/>
- <path d="M246 205H392" stroke="#29313d"/>
- <path d="M130 215H510" stroke="#2b313c"/>
- <path d="M113 157H527" stroke="#27303a" opacity=".4"/>
- <g opacity=".45"><path d="M86 194L64 214" stroke="#5f6c77"/><path d="M554 189L583 213" stroke="#5f6c77"/></g>
- <circle cx="190" cy="118" r="10" fill="#d2a15f" fill-opacity=".7"/><circle cx="450" cy="118" r="10" fill="#d2a15f" fill-opacity=".7"/>
- </svg>`;
+ $('cover').innerHTML='<img class="cover-photo" src="./assets/study-2026.jpg" alt="Lo studio abbandonato della villa Voss"><span class="cover-caption">Villa Voss · archivio P-07</span>';
  }
+ function sceneAsset(){return state.room+'-'+eras[state.era].year}
  function sceneArt(){
-   const isStudy=state.room==='study', era=state.era;
-   const tone=era===0?{wall:'#3d2e29',trim:'#8e6c4b',soft:'#d9ab6c',floor:'#241a17',glow:'rgba(235,182,103,.18)',accent:'#c7a26a'}:era===1?{wall:'#2a2b33',trim:'#6d6f82',soft:'#9ca7c9',floor:'#191c22',glow:'rgba(155,171,216,.18)',accent:'#90a1c7'}:{wall:'#173033',trim:'#4ea19e',soft:'#74d9d4',floor:'#0f1619',glow:'rgba(98,208,201,.18)',accent:'#63c7c4'};
-   const texture=era===2?`<path d="M40 210L90 150L115 172L166 118L219 136L258 90L301 116L347 70L392 84L456 35L498 46L556 14" stroke="${tone.soft}" opacity=".18" fill="none"/>`:`<path d="M0 48H640M0 166H640" stroke="${tone.trim}" opacity=".18"/>`;
-   const sceneBase=`<svg viewBox="0 0 640 400" xmlns="http://www.w3.org/2000/svg"><defs>
-    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${tone.wall}"/><stop offset="1" stop-color="#0e1015"/></linearGradient>
-    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${tone.floor}"/><stop offset="1" stop-color="#0b0d12"/></linearGradient>
-    <radialGradient id="glow" cx="50%" cy="38%" r="55%"><stop stop-color="${tone.glow}"/><stop offset="1" stop-color="rgba(0,0,0,0)"/></radialGradient>
-    <radialGradient id="vignette" cx="50%" cy="44%" r="60%"><stop offset=".38" stop-color="rgba(0,0,0,0)"/><stop offset="1" stop-color="rgba(0,0,0,.72)"/></radialGradient>
-   </defs>
-   <rect width="640" height="400" fill="#0a0d11"/>
-   <rect width="640" height="264" fill="url(#wall)"/>
-   <rect y="264" width="640" height="136" fill="url(#floor)"/>
-   <rect width="640" height="400" fill="url(#glow)"/>
-   ${texture}`;
-   let objects='';
-   if(isStudy){
-     const portraitFace=era===2?`<text x="130" y="108" fill="${tone.soft}" font-size="26">☉ ◇ ☾</text>`:`<ellipse cx="130" cy="96" rx="30" ry="40" fill="#8e786e"/><path d="M96 136Q130 114 164 136V165H96V136Z" fill="#4f3f45"/>`;
-     const papers=era===0?`<rect x="150" y="252" width="50" height="18" fill="#ddd0b5" opacity=".82" transform="rotate(-8 150 252)"/><rect x="196" y="248" width="58" height="16" fill="#cfb995" opacity=".72" transform="rotate(7 196 248)"/>`:'';
-     const dust=era===1?`<g fill="#fff" opacity=".08"><circle cx="154" cy="76" r="2"/><circle cx="254" cy="124" r="1.8"/><circle cx="480" cy="61" r="1.6"/></g>`:'';
-     const anomaly=era===2?`<path d="M365 112C390 72 440 70 457 113C472 154 423 182 391 168" stroke="${tone.soft}" opacity=".7" fill="none" stroke-dasharray="4 9"/><circle cx="412" cy="120" r="48" fill="rgba(99,199,196,.07)"/>`:'';
-     const lockPlate=!state.door&&era!==0?`<rect x="538" y="130" width="24" height="68" fill="#6d7481" opacity=".7"/>`:'';
-     const futureCracks=era===2?`<path d="M530 210L552 190L540 154L566 121L556 78" stroke="#9bc8c5" opacity=".3" fill="none"/><path d="M77 193L46 161L62 129L34 94" stroke="#9bc8c5" opacity=".22" fill="none"/>`:'';
-     objects=`
-      <rect x="70" y="44" width="120" height="150" rx="3" fill="#1a171b" stroke="${tone.trim}" stroke-width="5"/>
-      ${portraitFace}
-      <rect x="124" y="168" width="12" height="20" fill="${tone.trim}" opacity=".65"/>
-      <rect x="166" y="235" width="180" height="18" rx="3" fill="#6c4d3f"/>
-      <rect x="182" y="253" width="148" height="68" fill="#3d2b2c" stroke="${tone.trim}" opacity=".9"/>
-      <rect x="212" y="268" width="88" height="30" rx="3" fill="${state.drawer?'#181b22':'#5b4138'}" stroke="${tone.trim}" opacity=".9"/>
-      <circle cx="256" cy="284" r="4" fill="${tone.soft}"/>
-      ${papers}
-      <rect x="527" y="74" width="62" height="210" rx="4" fill="#171a20" stroke="${tone.trim}" stroke-width="3"/>
-      <rect x="537" y="86" width="42" height="182" fill="${state.door?'#11161d':'#3c3038'}"/>
-      <circle cx="572" cy="170" r="4" fill="${tone.soft}"/>
-      ${lockPlate}
-      <circle cx="390" cy="102" r="52" fill="#171d26" stroke="${tone.trim}" stroke-width="4"/>
-      <circle cx="390" cy="102" r="41" fill="#5d5a65" opacity=".9"/>
-      <path d="M390 102L390 70M390 102L418 118" stroke="#ead7af" stroke-width="3" stroke-linecap="round"/>
-      <path d="M378 168H402" stroke="${tone.trim}" stroke-width="3"/>
-      ${dust}
-      ${anomaly}
-      ${futureCracks}`;
-   } else {
-     const prism=(!state.prism && !state.bag.includes('prism') && era===0)?`<path d="M108 235L124 200L141 235Z" fill="${tone.soft}" opacity=".95"/>`:'';
-     const ray=state.prism&&state.beam==='north'?`<path d="M322 160L322 72" stroke="${tone.soft}" stroke-width="4" stroke-linecap="round"/><rect x="286" y="52" width="72" height="20" rx="3" fill="#20383d" stroke="${tone.soft}" opacity=".85"/>`:'';
-     const reveal=era===1&&state.prism&&state.beam==='north'?`<text x="293" y="66" fill="#d8f7f5" font-size="17" letter-spacing="3">0371</text>`:'';
-     const futureShards=era===2?`<g stroke="#94d9d3" opacity=".28"><path d="M513 80L540 95L562 64L584 92"/><path d="M142 302L172 271L188 296"/></g>`:'';
-     objects=`
-      <rect x="58" y="252" width="145" height="18" rx="3" fill="#715044"/>
-      <path d="M66 270V336M195 270V336" stroke="#584038" stroke-width="9"/>
-      ${prism}
-      <rect x="240" y="110" width="165" height="178" rx="14" fill="#141b21" stroke="${tone.trim}" stroke-width="3"/>
-      <circle cx="322" cy="171" r="43" fill="#0f141a" stroke="${tone.soft}" stroke-width="2" opacity=".8"/>
-      <path d="M297 203L322 145L347 203Z" fill="${state.prism?tone.soft:'#37404a'}" opacity=".92"/>
-      <path d="M322 143V96M276 228H368" stroke="${tone.soft}" opacity=".5" stroke-width="4"/>
-      ${ray}
-      ${reveal}
-      <rect x="500" y="70" width="94" height="90" rx="8" fill="#171d25" stroke="${tone.trim}" stroke-width="3"/>
-      <rect x="516" y="88" width="62" height="26" rx="3" fill="${state.vault?'#2e665f':'#313945'}"/>
-      <path d="M518 127H576M518 142H576" stroke="${tone.soft}" opacity=".38" stroke-width="4"/>
-      <rect x="500" y="268" width="98" height="62" rx="4" fill="#4b3f45" stroke="${tone.trim}" opacity=".84"/>
-      <path d="M517 281H580M523 294H572M532 307H562" stroke="${tone.soft}" opacity=".7"/>
-      ${futureShards}`;
-   }
-   const end=`<rect width="640" height="400" fill="url(#vignette)"/></svg>`;
-   return sceneBase+objects+end;
+  const name=sceneAsset();
+  return '<img class="scene-photo" alt="'+(state.room==='study'?'Lo studio':'Il laboratorio')+' · '+eras[state.era].year+'" src="./assets/'+name+'.jpg" decoding="async" draggable="false"><div class="scene-overlay" aria-hidden="true"></div><div class="scene-markers"></div>';
+ }
+ function sceneEffects(points){
+  const active=[];
+  if(state.room==='study'){
+   if(state.door)active.push('door');
+   if(state.drawer&&state.era===0)active.push('desk');
+   if(state.anchor==='inverse'&&state.era!==0)active.push('clock');
+  }else{
+   if(state.prism&&state.beam==='north')active.push('machine');
+   if(state.vault&&state.era===1)active.push('vault');
+  }
+  return points.filter(([id])=>active.includes(id)).map(([id,x,y])=>'<span class="state-aura '+(id==='clock'||id==='machine'?'signal':'')+'" style="left:'+x+'%;top:'+y+'%"></span>').join('');
+ }
+ function renderScene(){
+  const scene=$('scene'),asset=sceneAsset(),points=layout[state.room][state.era];
+  if(scene.dataset.asset!==asset){
+   scene.innerHTML=sceneArt();scene.dataset.asset=asset;
+   const photo=scene.querySelector('.scene-photo');
+   photo.addEventListener('error',()=>{if(scene.dataset.asset!==asset)return;photo.hidden=true;const msg=document.createElement('div');msg.className='asset-error';msg.textContent='Fondale non disponibile. Riapri il gioco con una connessione attiva.';scene.insertBefore(msg,scene.firstChild)});
+  }
+  scene.querySelector('.scene-overlay').innerHTML=sceneEffects(points);
+  scene.querySelector('.scene-markers').innerHTML=points.map(([id,x,y])=>'<button class="hotspot '+(selected===id?'selected ':'')+(x>75?'near-edge':'')+'" style="left:'+x+'%;top:'+y+'%" data-inspect="'+id+'" aria-label="Esamina '+labels[id]+'" aria-pressed="'+(selected===id)+'"><span class="label">'+labels[id]+'</span><span class="dot"></span></button>').join('');
  }
  function statusSignal(){
    return state.anchor==='inverse' ? 'SEGNALE · ANOMALIA' : state.anchor==='silent' ? 'SEGNALE · ASSENTE' : 'SEGNALE · INTERFERENZA';
@@ -401,18 +391,18 @@ function coverArt(){
      case 'portrait':
        if(p)t='Elias Voss, 1859–?. Il volto dello scienziato ti appare stranamente familiare. La cornice è fissata al muro e non consente di vedere il retro.';
        else if(n)t='Il ritratto è annerito. Sul bordo leggi: “Il soggetto non deve mai vedere il proprio volto”.';
-       else t='La cornice è crollata. Sul muro emergono tre incisioni, in quest’ordine: ☉ Sole · ◇ Occhio · ☾ Luna.';
+       else t='La tela è lacerata e la cornice si è scostata dal muro. Attraverso lo squarcio emergono tre incisioni, in quest’ordine: ☉ Sole · ◇ Occhio · ☾ Luna.';
        break;
      case 'desk':
        if(p){t=state.drawer?'Il cassetto è aperto. Il vano dove si trovava la chiave è vuoto.':'Protocollo P‑07. Voss ha annotato: “Il sigillo è dietro il mio ritratto. Non aprirlo finché il soggetto non avrà dimenticato”. Il cassetto presenta tre spazi per simboli.'; if(!state.drawer)code='symbols'}
        else if(n)t=state.drawer?'Il cassetto è aperto da decenni. Qualcuno ha rimosso l’unico oggetto importante.':'Il legno si è gonfiato. Nel presente non riusciresti mai ad aprirlo senza danneggiarlo.';
-       else t='La scrivania è ridotta a frammenti. Restano solo polvere e graffi sul pavimento.';
+       else t='Il legno è marcito e i cassetti sono deformati. Tra le macerie e la vegetazione non resta nulla di utilizzabile.';
        break;
      case 'door':
        if(state.door){t='La porta del laboratorio è accessibile. La serratura ha già ceduto nel passato e il cambiamento si è propagato nelle altre epoche.';actions=b('room','Entra nel laboratorio','lab','primary')}
        else if(p){t='La porta del laboratorio è chiusa con una serratura di ottone. Una porta aperta qui potrebbe non esserlo solo qui.'; if(M.has(state,'key')) actions=b('door','Usa la chiave di ottone',undefined,'primary')}
        else if(n)t='Una piastra metallica moderna copre la vecchia serratura. Il presente è troppo tardo per agire direttamente.';
-       else t='La porta è sepolta dalle deformazioni del futuro. Forzarla da questa epoca è impossibile.';
+       else t='Il passaggio sembra aperto, ma una distorsione temporale blocca il varco. Agire sulla serratura nel passato potrebbe stabilizzarlo.';
        break;
      case 'clock':
        if(p){t=`L’orologio segna le 03:17. Dietro il pendolo c’è un selettore anomalo, troppo avanzato per questa epoca. Modalità attuale: ${({direct:'fase diretta',inverse:'fase invertita',silent:'interrotto'})[state.anchor]}. Una targhetta reca la sigla ANCORAGGIO P‑07.`;actions=b('anchor','Fase diretta','direct')+b('anchor','Inverti fase','inverse')+b('anchor','Interrompi','silent')}
@@ -421,7 +411,7 @@ function coverArt(){
          else if(state.anchor==='silent') t='L’orologio è immobile. Il dispositivo non rileva alcun segnale.';
          else t='Le lancette sono ferme alle 03:17. Il dispositivo segnala interferenze, ma non riesce a decodificarle.';
        } else {
-         t='Sul retro del quadrante caduto leggi: “Non interrompere il pendolo. Inverti la fase del segnale; l’eco attraverserà il tempo”.';
+         t='Tra le crepe del quadrante leggi: “Non interrompere il pendolo. Inverti la fase del segnale; l’eco attraverserà il tempo”.';
          if(state.anchor==='inverse'&&state.intercepted) t+=' Un registro mnemonico riporta la stessa firma: 4E‑19.';
        }
        break;
@@ -432,14 +422,14 @@ function coverArt(){
        break;
      case 'machine':
        if(p){
-         t=state.prism?`Il prisma è montato. Il selettore può orientare il raggio: ${({north:'Nord',west:'Ovest',east:'Est'})[state.beam]||'non impostato'}.`:'Un alloggiamento triangolare è vuoto. La macchina sembra progettata per rifrangere e memorizzare luce.';
+         t=state.prism?`Il prisma è montato. Il selettore può orientare il raggio: ${({north:'Nord',west:'Ovest',east:'Est'})[state.beam]||'non impostato'}.`:'Il nucleo emette una debole luce residua. Un alloggiamento ottico separato è vuoto: serve un prisma per concentrare il segnale.';
          if(state.prism) actions=b('beam','Ovest','west')+b('beam','Nord','north')+b('beam','Est','east');
          else if(M.has(state,'prism')) actions=b('install','Inserisci il prisma',undefined,'primary');
        } else if(n){
          if(state.prism&&state.beam==='north') t='Un fascio di luce attraversa il pannello. Quattro cifre emergono sulla superficie: 0371.';
          else if(state.prism) t='La macchina riceve luce, ma il raggio si disperde. Manca l’orientamento corretto.';
-         else t='La macchina è spenta: il componente ottico che la attiverebbe non è mai stato installato.';
-       } else t=state.prism&&state.beam==='north'?'Il raggio ha lasciato sul pannello una traccia permanente, visibile anche dopo il collasso.':'Restano i resti della macchina. Il vetro è frantumato e le bobine sono fuse nel metallo.';
+         else t='Il nucleo emette energia residua, ma il circuito ottico è incompleto: il componente che lo attiverebbe non è mai stato installato.';
+       } else t=state.prism&&state.beam==='north'?'Il raggio ha lasciato sul pannello una traccia permanente, visibile anche dopo il collasso.':'Il vetro è frantumato e le bobine sono fuse nel metallo. Nel nucleo continua a pulsare un residuo di energia temporale.';
        break;
      case 'notebook':
        if(p)t='Le pagine contengono calcoli impossibili. Una nota in corsivo: “Solo la traccia sopravvivrà all’esperimento”.';
@@ -448,7 +438,7 @@ function coverArt(){
        break;
      case 'vault':
        if(p)t='Il terminale è ancora in costruzione. Una targhetta recita: PROGETTO PARADOX — P‑07, ricostruzione della coscienza.';
-       else if(f)t='Il terminale è distrutto. La frattura temporale ha consumato il suo involucro ma non il suo ultimo messaggio.';
+       else if(f)t='Il terminale è corrotto: i suoi schermi emettono luce, ma il sistema non accetta più comandi.';
        else if(state.vault){
          t='ARCHIVIO P‑07. Ogni attivazione del nucleo conserva una parte della coscienza di un soggetto. Il sistema propone due protocolli ufficiali: cancellare l’impronta o trasferirla al dispositivo.';
          actions=b('end','Protocollo 01 · Isolamento','seal','primary')+b('end','Protocollo 02 · Trasferimento','echo');
@@ -492,7 +482,7 @@ function coverArt(){
    $('roomTitle').textContent=state.room==='study'?'Lo studio':'Il laboratorio';
    $('eraDesc').textContent=eras[state.era].desc;
    $('eras').innerHTML=eras.map((e,i)=>`<button data-era="${i}" class="${state.era===i?'active':''}"><strong>${e.year}</strong><span>${e.name}</span></button>`).join('');
-   $('scene').innerHTML=sceneArt()+layout[state.room].map(([id,x,y])=>`<button class="hotspot ${selected===id?'selected':''}" style="left:${x}%;top:${y}%" data-inspect="${id}" aria-label="Esamina ${labels[id]}" aria-pressed="${selected===id}"><span class="label">${labels[id]}</span><span class="dot"></span></button>`).join('');
+   renderScene();
    $('rooms').innerHTML=`<button data-room="study" class="${state.room==='study'?'active':''}">Studio</button><button data-room="lab" ${!state.door?'disabled':''} class="${state.room==='lab'?'active':''}">${state.door?'Laboratorio':'Laboratorio · chiuso'}</button>`;
    const d=renderDetail();
    let keypad='';
